@@ -285,7 +285,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-3";
+const APP_VERSION = "2026.12.17-4";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -567,11 +567,13 @@ function exportReport() {
 function exportVeeva() {
   const p = S.week.report; if (!p) return;
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["日付", "曜日", "開始", "施設名", "医師名", "診療科"].map(q).join(",")];
+  // 列＝月0〜金4（PADが予定表の横の位置に使う）、開始分＝0:00からの分（縦の位置に使う）
+  const lines = [["日付", "曜日", "開始", "施設名", "医師名", "診療科", "列", "開始分"].map(q).join(",")];
   for (const it of p.items.filter((x) => x.status !== "skip")) {
     const st = Math.floor(it.start / 30) * 30;
-    const d = parseYmd(it.date);
-    lines.push([`${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`, WD[d.getDay()], hhmm(st), it.facility ?? "", (it.doctor ?? "").trim() || "その他医師", it.dept ?? ""].map(q).join(","));
+    const d = parseYmd(it.date); const col = (d.getDay() + 6) % 7;
+    if (col > 4) continue;
+    lines.push([`${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`, WD[d.getDay()], hhmm(st), it.facility ?? "", (it.doctor ?? "").trim() || "その他医師", it.dept ?? "", col, st].map(q).join(","));
   }
   const blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Veeva入力_${S.weekStart}.csv`;
