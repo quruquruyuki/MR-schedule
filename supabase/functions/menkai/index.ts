@@ -11,6 +11,7 @@
 //   week            … その週の予定表（現実用・提出用）と、カレンダー・リマインダー・祝日を返す
 //   generate        … その週の予定表を自動で組む（kind: real / report / both）
 //   save_plan       … 予定表を保存（手で直したとき）
+//   appt_mark       … アポを打診したかを月ごとに記録（アポが必要な先は現実用に自動で入れない）
 //
 // iPhoneショートカット用（x-menkai-token が必要）:
 //   POST ?action=reminders … リマインダーを受け取る（毎回まるごと入れ替え）
@@ -379,7 +380,8 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
       while (items.filter((x) => x.date === d).length < max) {
         let best: Item | null = null;
         for (const a of accs) {
-          if (used.has(a.id) || (weekCount[a.id] ?? 0) >= perWeekMax(a) || blockedClinic(a)) continue;
+          // アポが必要な先は、アポが取れてから手で入れる（自動では組まない）
+          if (a.appt_required || used.has(a.id) || (weekCount[a.id] ?? 0) >= perWeekMax(a) || blockedClinic(a)) continue;
           const interval = 30 / Math.max(0.25, +a.per_month || 1);
           const since = last[a.id] ? daysBetween(last[a.id], d) : interval * 1.5;
           const due = since / interval;
@@ -646,6 +648,7 @@ async function notionImport(url: string) {
       per_month: typeof pm === "number" ? pm : null, priority: pr === "高" ? 1 : pr === "中" ? 2 : pr === "低" ? 3 : null,
       appt_required: P["アポ必要"]?.type === "checkbox" ? P["アポ必要"].checkbox : null,
       note: txt(P["その他"]).trim(), code: txt(P["コード"]).trim(), active: ng ? false : true, rules, notion_id: pg.id,
+      extra: txt(P["アポの取り方"]).trim() ? { appt_method: txt(P["アポの取り方"]).trim() } : {},
       unclear: !ng && !rules.length ? "曜日・時間が入っていないので、面会不可として扱います" : "",
     };
   }).filter((a) => a.facility);
@@ -689,6 +692,7 @@ async function notionExport(offset: number, limit: number) {
       "月に何回": { number: a.per_month ?? null },
       "優先度": { select: a.priority === 1 ? { name: "高" } : a.priority === 3 ? { name: "低" } : { name: "中" } },
       "アポ必要": { checkbox: !!a.appt_required },
+      "アポの取り方": rt(a.extra?.appt_method),
     };
     try {
       let pageId = a.extra?.notion_page_id as string | undefined;
@@ -768,6 +772,16 @@ Deno.serve(async (req) => {
         const failed: string[] = [];
         for (const a of list) { const f = await geoFields(a.address); if (f.lat != null) ok++; else failed.push(a.id); must(await sb.from("mk_accounts").update(f).eq("id", a.id)); }
         return json({ tried: list.length, ok, last: list.length ? list[list.length - 1].id : null, done: list.length < 25 });
+      }
+      case "appt_mark": {
+        // アポを打診したか（月ごと）。extra.appt_asked = { "2026-12": "2026-12-17" }
+        const cur = must(await sb.from("mk_accounts").select("extra").eq("id", b.id).single()) as Item;
+        const asked = { ...(cur.extra?.appt_asked ?? {}) };
+        const m = String(b.month ?? "").slice(0, 7);
+        if (!/^\d{4}-\d{2}$/.test(m)) throw new HttpError(400, "月がわかりません");
+        if (b.on) asked[m] = String(b.date ?? ymdOf(Date.now())); else delete asked[m];
+        must(await sb.from("mk_accounts").update({ extra: { ...(cur.extra ?? {}), appt_asked: asked } }).eq("id", b.id));
+        return json({ ok: true, appt_asked: asked });
       }
       case "parse": {
         const existing = (must(await sb.from("mk_accounts").select("facility,dept,doctor")) as Item[]).map((a) => [a.facility, a.dept, a.doctor].filter(Boolean).join(" "));

@@ -109,6 +109,14 @@
   .acc .r { font-size: 13px; color: var(--ink2); margin-top: 2px; }
   .acc.inactive { opacity: .5; }
   .warn { color: var(--amber); font-size: 12px; }
+  .ap { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; }
+  .ap .b { flex: 1; min-width: 0; cursor: pointer; }
+  .ap .n { font-weight: 700; color: var(--ink); }
+  .ap .m { font-size: 13px; color: var(--ink2); margin-top: 2px; white-space: pre-wrap; }
+  .ap .m.none { color: var(--faint); }
+  .ap .d { font-size: 12px; color: var(--sub); }
+  .ap button.tg { flex: none; min-width: 64px; padding: 8px 10px; border-radius: 10px; font-weight: 700; border: 1px solid var(--line); background: var(--chip); color: var(--sub); }
+  .ap button.tg.on { background: var(--green-bg); color: var(--green); border-color: transparent; }
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
   .card h3 { margin: 0 0 8px; font-size: 16px; color: var(--ink); }
@@ -205,6 +213,19 @@
     <div id="accList"></div>
   </section>
 
+  <!-- アポイント -->
+  <section id="pAppt" class="wrap hidden">
+    <div class="top"><div class="brand">アポイント</div></div>
+    <div class="weekbar">
+      <button class="navbtn" id="prevM" aria-label="前の月">‹</button>
+      <div class="lbl" id="apMonth"></div>
+      <button class="navbtn" id="nextM" aria-label="次の月">›</button>
+    </div>
+    <p class="muted" style="margin:0 2px 8px">「アポが必要」の得意先です。打診したら「済」を押します（返事が来たかは記録しません）。アポが必要な先は、現実用の予定には自動で入れません。</p>
+    <div class="muted" id="apCount" style="margin:0 2px 8px"></div>
+    <div id="apList"></div>
+  </section>
+
   <!-- 取り込み -->
   <section id="pImp" class="wrap hidden">
     <div class="top"><div class="brand">取り込み</div></div>
@@ -291,6 +312,7 @@
   <nav class="tabs">
     <button data-p="pPlan" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M8 13.5h3M8 16.5h6"/></svg>予定</button>
     <button data-p="pAcc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V8l8-4 8 4v12"/><path d="M9 20v-5h6v5M12 8v4M10 10h4"/></svg>得意先</button>
+    <button data-p="pAppt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4.5h14v15.5l-3-2-3 2-3-2-3 2-2-1.3z"/><path d="M8.5 10l2 2 4-4M8.5 15.5h7"/></svg>アポ</button>
     <button data-p="pImp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg>取り込み</button>
     <button data-p="pSet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>設定</button>
   </nav>
@@ -306,7 +328,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-17";
+const APP_VERSION = "2026.12.17-18";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -349,9 +371,10 @@ const S = { accounts: [], settings: {}, calendars: 0, week: null, weekStart: nul
 // ===== 画面の切り替え =====
 function showLogin() { $("login").classList.remove("hidden"); $("app").classList.add("hidden"); }
 function showPage(id) {
-  for (const p of ["pPlan", "pAcc", "pImp", "pSet"]) $(p).classList.toggle("hidden", p !== id);
+  for (const p of ["pPlan", "pAcc", "pAppt", "pImp", "pSet"]) $(p).classList.toggle("hidden", p !== id);
   for (const b of document.querySelectorAll(".tabs button")) b.classList.toggle("on", b.dataset.p === id);
   if (id === "pAcc") renderAccounts();
+  if (id === "pAppt") renderAppt();
   if (id === "pSet") renderSettings();
   window.scrollTo(0, 0);
 }
@@ -699,6 +722,38 @@ function renderAccounts() {
 }
 $("addAcc").onclick = () => openAccount(null);
 
+// ===== アポイント（打診したかを月ごとに）=====
+S.apMonth = todayYmd().slice(0, 7);
+const addMonth = (m, n) => { const [y, mo] = m.split("-").map(Number); const d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+$("prevM").onclick = () => { S.apMonth = addMonth(S.apMonth, -1); renderAppt(); };
+$("nextM").onclick = () => { S.apMonth = addMonth(S.apMonth, 1); renderAppt(); };
+function renderAppt() {
+  const m = S.apMonth;
+  $("apMonth").textContent = `${+m.slice(0, 4)}年${+m.slice(5, 7)}月`;
+  const list = S.accounts.filter((a) => a.appt_required && a.active !== false)
+    .map((a) => ({ a, on: a.extra?.appt_asked?.[m] }))
+    .sort((x, y) => (!!x.on - !!y.on) || String(x.a.facility).localeCompare(String(y.a.facility), "ja"));
+  const done = list.filter((x) => x.on).length;
+  $("apCount").textContent = list.length ? `打診済み ${done} / ${list.length} 件` : "";
+  $("apList").innerHTML = list.map(({ a, on }) => `<div class="ap" data-id="${a.id}">
+      <div class="b"><div class="n">${esc(nameOf(a))}</div>
+        <div class="m ${a.extra?.appt_method ? "" : "none"}">${esc(a.extra?.appt_method || "取り方は未記入（押して編集）")}</div>
+        ${on ? `<div class="d">${md(on)} に打診</div>` : ""}</div>
+      <button class="tg ${on ? "on" : ""}">${on ? "済" : "未"}</button>
+    </div>`).join("") || `<div class="empty">アポが必要な得意先はありません。得意先の編集で「アポが必要」にチェックを入れると、ここに出ます。</div>`;
+  for (const el of $("apList").querySelectorAll(".ap")) {
+    const a = S.accounts.find((x) => x.id === el.dataset.id);
+    el.querySelector(".b").onclick = () => openAccount(a);
+    const btn = el.querySelector(".tg");
+    btn.onclick = () => busy(btn, "", async () => {
+      const on = !a.extra?.appt_asked?.[m];
+      const d = await api({ action: "appt_mark", id: a.id, month: m, on, date: todayYmd() });
+      a.extra = { ...(a.extra ?? {}), appt_asked: d.appt_asked };
+      renderAppt();
+    });
+  }
+}
+
 function openAccount(a) {
   const x = a ?? { facility: "", dept: "", doctor: "", address: "", per_month: 2, priority: 2, duration_min: 15, appt_required: false, note: "", active: true, rules: [] };
   let rules = (x.rules ?? []).map((r) => ({ weekday: r.weekday, start: hhmm(r.start_min), end: hhmm(r.end_min), weeks: r.weeks ?? "", kind: r.kind }));
@@ -713,6 +768,7 @@ function openAccount(a) {
       <label class="f">優先度<select class="field" id="aPr"><option value="1">高</option><option value="2">中</option><option value="3">低</option></select></label>
       <label class="f">面会の長さ（分）<input class="field" type="number" min="5" max="180" id="aDu" value="${x.duration_min}"></label>
       <label class="f" style="align-self:end"><span class="chk"><input type="checkbox" id="aAp" ${x.appt_required ? "checked" : ""}>アポが必要</span></label>
+      <label class="f full">アポの取り方（電話・メール・受付で記入 など）<input class="field" id="aAm" value="${esc(x.extra?.appt_method)}" placeholder="例：電話 045-xxx 秘書さん経由"></label>
       <label class="f full">その他（引き継ぎ用。予定には出しません）<input class="field" id="aN" value="${esc(x.note)}"></label>
       <label class="f full"><span class="chk"><input type="checkbox" id="aAc" ${x.active !== false ? "checked" : ""}>予定に入れる（外すと自動では組みません）</span></label>
     </div>
@@ -745,12 +801,12 @@ function openAccount(a) {
     const acc = {
       id: a?.id, facility: $("aF").value.trim(), dept: $("aD").value.trim(), doctor: $("aDr").value.trim(), address: $("aAd").value.trim(),
       per_month: +$("aPm").value || 2, priority: +$("aPr").value, duration_min: +$("aDu").value || 15, appt_required: $("aAp").checked,
-      note: $("aN").value.trim(), active: $("aAc").checked, extra: a?.extra ?? {}, facility_type: $("aTy").value || null,
+      note: $("aN").value.trim(), active: $("aAc").checked, extra: { ...(a?.extra ?? {}), appt_method: $("aAm").value.trim() || undefined }, facility_type: $("aTy").value || null,
       rules: rules.map((r) => ({ weekday: +r.weekday, start: r.start, end: r.end, weeks: r.weeks?.trim() || null, kind: r.kind })),
     };
     if (!acc.facility) throw new Error("施設名を入れてください");
     await api({ action: "save_account", account: acc });
-    await loadBase(); closeSheet(); renderAccounts(); toast("保存しました");
+    await loadBase(); closeSheet(); renderAccounts(); if (!$("pAppt").classList.contains("hidden")) renderAppt(); toast("保存しました");
   });
   if ($("aDel")) $("aDel").onclick = () => busy($("aDel"), "", async () => {
     if (!confirm(`「${nameOf(x)}」を消しますか？`)) return;
