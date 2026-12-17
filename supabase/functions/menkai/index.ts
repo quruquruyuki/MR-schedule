@@ -319,6 +319,8 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
   const work = { s: hm(s.work?.start ?? "09:00"), e: hm(s.work?.end ?? "19:00") };
   const workDays: number[] = s.work?.days ?? [1, 2, 3, 4, 5];
   const pl = s.plan ?? {}; const tr = s.travel ?? {};
+  // 訪問できるのは「訪問は何時から」以降（午前は内勤が多いので、ふだんは12:00から）
+  const visitWork = { s: Math.max(work.s, hm(pl.visit_start ?? "12:00")), e: work.e };
   const office = s.office ?? {};
   const skipReport: string[] = s.calendars?.skip_report ?? [];
   const allDayBlocks = s.calendars?.all_day_blocks !== false;
@@ -384,7 +386,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
           if (due < 0.6) continue; // 前回から日が浅い
           const go = travelMin(loc, a, tr);
           const dur = +a.duration_min || 15;
-          for (const w of windowsFor(a, d, work)) {
+          for (const w of windowsFor(a, d, visitWork)) {
             // 出発できる時刻（予定の最中は動けない）
             let dep = firstFree(t, 1, blocks);
             let st = Math.max(dep + go, w.s);
@@ -429,7 +431,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
         if (day.length >= target) break;
         if ((weekCount[a.id] ?? 0) >= perWeekMax(a) + 1 || blockedClinic(a)) continue;
         const dur = +a.duration_min || 15;
-        for (const w of windowsFor(a, d, work)) {
+        for (const w of windowsFor(a, d, visitWork)) {
           let st = firstFree(Math.max(w.s, work.s), dur, busy());
           st = Math.ceil(st / 5) * 5;
           if (st + dur <= w.e && st + dur <= work.e) {

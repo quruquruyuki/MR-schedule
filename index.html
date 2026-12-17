@@ -261,6 +261,7 @@
     <div class="card">
       <h3>予定の組み方</h3>
       <div class="grid">
+        <label class="f">訪問は何時から<input class="field" type="time" id="sVisitS"></label>
         <label class="f">現実用：1日の上限（件）<input class="field" type="number" min="1" max="15" id="sRealMax"></label>
         <label class="f">提出用：1日の件数<input class="field" type="number" min="1" max="20" id="sRepN"></label>
         <label class="f">訪問のあとの余裕（分）<input class="field" type="number" min="0" max="60" id="sBuf"></label>
@@ -301,7 +302,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-12";
+const APP_VERSION = "2026.12.17-13";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -962,6 +963,7 @@ function renderSettings() {
   $("sWorkS").value = s.work?.start ?? "09:00"; $("sWorkE").value = s.work?.end ?? "19:00";
   const days = new Set(s.work?.days ?? [1, 2, 3, 4, 5]);
   $("sDays").innerHTML = [1, 2, 3, 4, 5, 6, 0].map((w) => `<label class="chk"><input type="checkbox" data-wd="${w}" ${days.has(w) ? "checked" : ""}>${WD[w]}</label>`).join("");
+  $("sVisitS").value = s.plan?.visit_start ?? "12:00";
   $("sRealMax").value = s.plan?.real_max ?? 5; $("sRepN").value = s.plan?.report_per_day ?? 8;
   $("sBuf").value = s.plan?.buffer_min ?? 5; $("sWait").value = s.plan?.wait_max ?? 30;
   $("sSpeed").value = s.travel?.speed_kmh ?? 22; $("sPark").value = s.travel?.park_min ?? 5;
@@ -978,7 +980,7 @@ $("saveSet").onclick = () => busy($("saveSet"), "保存中…", async () => {
   const settings = {
     office: { ...(s.office ?? {}), name: $("sOfficeName").value.trim(), address: $("sOfficeAddr").value.trim() },
     work: { start: $("sWorkS").value || "09:00", end: $("sWorkE").value || "19:00", days: [...document.querySelectorAll("#sDays input:checked")].map((el) => +el.dataset.wd) },
-    plan: { real_max: +$("sRealMax").value || 5, report_per_day: +$("sRepN").value || 8, buffer_min: +$("sBuf").value || 0, wait_max: +$("sWait").value || 30 },
+    plan: { visit_start: $("sVisitS").value || "12:00", real_max: +$("sRealMax").value || 5, report_per_day: +$("sRepN").value || 8, buffer_min: +$("sBuf").value || 0, wait_max: +$("sWait").value || 30 },
     travel: { ...(s.travel ?? {}), speed_kmh: +$("sSpeed").value || 22, park_min: +$("sPark").value || 0 },
     calendars: { ...(s.calendars ?? {}), skip_report: splitList($("sSkipCal").value), all_day_blocks: $("sAllDay").checked },
     reminders: { lists: splitList($("sRemLists").value), block_min: +$("sRemMin").value || 0 },
