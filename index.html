@@ -285,7 +285,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-5";
+const APP_VERSION = "2026.12.17-6";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -681,7 +681,7 @@ $("impFile").onchange = async () => {
   const f = $("impFile").files[0]; if (!f) return;
   try {
     const buf = await f.arrayBuffer();
-    IMP.wb = XLSX.read(buf, { type: "array", cellDates: true });
+    IMP.wb = XLSX.read(buf, { type: "array", cellDates: true, bookFiles: true });
     const names = IMP.wb.SheetNames;
     $("impSheet").innerHTML = names.map((n) => `<option>${esc(n)}</option>`).join("");
     $("impSheetWrap").classList.toggle("hidden", names.length < 2);
@@ -689,8 +689,48 @@ $("impFile").onchange = async () => {
   } catch (e) { $("impHead").innerHTML = `<span class="err">読めませんでした：${esc(e.message)}</span>`; }
 };
 $("impSheet").onchange = readSheet;
+// 文字が赤いセル（「行けるかもしれない」の赤い○）を見つける
+function redCells(wb, sheetName) {
+  const F = wb.files || {};
+  const txt = (p) => { const f = F[p] || F["/" + p]; if (!f) return ""; const c = f.content; return typeof c === "string" ? c : new TextDecoder().decode(c); };
+  const isRedRgb = (rgb) => { const h = String(rgb).slice(-6); if (h.length < 6) return false; const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16); return r >= 0xb0 && g < 0x80 && b < 0x80; };
+  const colorRed = (tag) => { if (!tag) return false; const rgb = tag.match(/rgb="([0-9A-Fa-f]+)"/); if (rgb) return isRedRgb(rgb[1]); const ix = tag.match(/indexed="(\d+)"/); return !!ix && ["2", "10", "16"].includes(ix[1]); };
+  // スタイル番号 → 赤いフォントか
+  const styles = txt("xl/styles.xml");
+  const fonts = [...((styles.match(/<fonts[^>]*>([\s\S]*?)<\/fonts>/) || [])[1] || "").matchAll(/<font>([\s\S]*?)<\/font>|<font\/>|<font [^>]*\/>|<font [^>]*>([\s\S]*?)<\/font>/g)].map((m) => colorRed(((m[1] ?? m[2] ?? "").match(/<color[^>]*\/>/) || [])[0]));
+  const xfs = [...((styles.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/) || [])[1] || "").matchAll(/<xf\b([^>]*)/g)].map((m) => fonts[+((m[1].match(/fontId="(\d+)"/) || [])[1] ?? 0)] || false);
+  // 共有文字列（文字ごとに色がついているとき）
+  const ss = [...txt("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => {
+    const runs = [...m[1].matchAll(/<r>([\s\S]*?)<\/r>/g)];
+    return runs.length > 0 && runs.every((r) => !/<t[^>]*>[^<]*\S/.test(r[1]) || colorRed((r[1].match(/<color[^>]*\/>/) || [])[0]));
+  });
+  // シート名 → ファイル
+  const wbx = txt("xl/workbook.xml"), rels = txt("xl/_rels/workbook.xml.rels");
+  const sh = [...wbx.matchAll(/<sheet\b[^>]*>/g)].map((m) => m[0]).find((t) => (t.match(/name="([^"]*)"/) || [])[1]?.replace(/&amp;/g, "&") === sheetName);
+  const rid = sh && (sh.match(/r:id="([^"]+)"/) || [])[1];
+  const rel = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0]).find((t) => t.includes(`Id="${rid}"`));
+  let target = rel && (rel.match(/Target="([^"]+)"/) || [])[1];
+  if (!target) return new Set();
+  target = target.replace(/^\/?xl\//, "").replace(/^\//, "");
+  const xml = txt("xl/" + target);
+  const out = new Set();
+  for (const m of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const a = m[1], ref = (a.match(/r="([A-Z]+\d+)"/) || [])[1]; if (!ref) continue;
+    const s = +((a.match(/\bs="(\d+)"/) || [])[1] ?? 0);
+    let red = xfs[s] || false;
+    if (/t="s"/.test(a)) { const v = +((m[2] || "").match(/<v>(\d+)<\/v>/) || [])[1]; if (ss[v]) red = true; }
+    if (/t="inlineStr"/.test(a) && /<r>/.test(m[2] || "")) { const runs = [...(m[2] || "").matchAll(/<r>([\s\S]*?)<\/r>/g)]; if (runs.every((r) => colorRed((r[1].match(/<color[^>]*\/>/) || [])[0]))) red = true; }
+    if (red) out.add(ref);
+  }
+  return out;
+}
 function readSheet() {
-  const ws = IMP.wb.Sheets[$("impSheet").value || IMP.wb.SheetNames[0]];
+  const sheetName = $("impSheet").value || IMP.wb.SheetNames[0];
+  const ws = { ...IMP.wb.Sheets[sheetName] };
+  // 赤い文字（赤い○＝行けるかもしれない）は入れない
+  let red = new Set(); try { red = redCells(IMP.wb, sheetName); } catch (e) { console.warn(e); }
+  let redN = 0;
+  for (const r of red) if (/^[○◯〇●◎]$/.test(String(ws[r]?.v ?? "").trim())) { delete ws[r]; redN++; }
   // 範囲を「値が入っているセル」までに縮める（空の書式で XFD 列まで広がっていると重い）
   let maxR = 0, maxC = 0;
   for (const k of Object.keys(ws)) {
@@ -715,7 +755,7 @@ function readSheet() {
     rows.push(o);
   }
   IMP.rows = rows; IMP.headers = headers;
-  $("impHead").textContent = `見出し：${headers.join("／")}　｜　${rows.length} 行`;
+  $("impHead").textContent = `見出し：${headers.join("／")}　｜　${rows.length} 行${redN ? `　｜　赤い○ ${redN} 個は入れません` : ""}`;
   $("impParse").disabled = !rows.length;
 }
 $("impParse").onclick = () => busy($("impParse"), "読み取り中…", async () => {
