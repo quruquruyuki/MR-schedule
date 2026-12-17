@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MR schedule">
+<meta name="theme-color" content="#F4F6F8">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<title>MR schedule</title>
+<style>
+  :root {
+    --bg: #F4F6F8; --card: #FFFFFF; --ink: #15202B; --ink2: #33404D; --sub: #6B7785; --faint: #A3ADB8;
+    --line: #E2E7EC; --chip: #EEF2F6;
+    --blue: #1F6FB2; --blue-bg: #E3EFF9; --green: #1E8A5A; --green-bg: #E0F3EA;
+    --red: #B43C32; --red-bg: #F7E2DF; --amber: #A36A00; --amber-bg: #FBEFD5; --grey-bg: #EDEFF2;
+    --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink2); touch-action: manipulation; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif; font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
+  input, select, textarea { font: inherit; font-size: 16px; color: inherit; }
+  .hidden { display: none !important; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: calc(var(--safe-t) + 12px) 14px calc(var(--safe-b) + 96px); }
+
+  #login { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .login-box { width: 100%; max-width: 340px; }
+  .login-box h1 { font-size: 28px; margin: 0 0 4px; color: var(--ink); letter-spacing: .01em; }
+  .login-box p { margin: 0 0 20px; color: var(--sub); font-size: 14px; }
+  .field { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); outline: none; }
+  .field:focus { border-color: var(--blue); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 14px; border-radius: 10px; font-weight: 600; border: 1px solid var(--line); background: var(--card); white-space: nowrap; }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .btn.blue { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .btn.danger { color: var(--red); }
+  .btn.small { padding: 6px 10px; font-size: 14px; border-radius: 8px; }
+  .btn.wide { width: 100%; }
+  .btn:disabled { opacity: .45; }
+  .err { color: var(--red); font-size: 14px; white-space: pre-wrap; }
+  .muted { color: var(--sub); font-size: 13px; }
+
+  .top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .brand { font-size: 20px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+  .brand img { width: 26px; height: 26px; border-radius: 7px; }
+  .top .right { margin-left: auto; display: flex; gap: 6px; }
+
+  .weekbar { display: flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; margin-bottom: 10px; }
+  .weekbar .lbl { flex: 1; text-align: center; font-weight: 700; color: var(--ink); }
+  .navbtn { width: 38px; height: 38px; border-radius: 9px; font-size: 20px; color: var(--ink); }
+  .navbtn:active { background: var(--chip); }
+  .seg { display: flex; background: var(--chip); border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; padding: 8px 6px; border-radius: 8px; font-weight: 600; color: var(--sub); font-size: 15px; }
+  .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .actions .btn { flex: 1 1 auto; }
+
+  .notes { background: var(--amber-bg); color: var(--amber); border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 10px; }
+  .notes div + div { margin-top: 2px; }
+
+  .day { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 12px; overflow: hidden; }
+  .day.today { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+  .day-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .day-h .d { font-weight: 700; color: var(--ink); font-size: 17px; }
+  .day-h .d.sat { color: var(--blue); } .day-h .d.sun { color: var(--red); }
+  .day-h .cnt { font-size: 13px; color: var(--sub); }
+  .day-h .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--red-bg); color: var(--red); }
+  .day-h .sp { flex: 1; }
+  .day.off .rows { opacity: .45; }
+  .rows { padding: 4px 0; }
+  .row { display: flex; gap: 10px; padding: 8px 12px; align-items: flex-start; }
+  .row + .row { border-top: 1px dashed var(--line); }
+  .row .t { width: 92px; flex: none; font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; font-size: 15px; }
+  .row .t small { display: block; font-weight: 400; color: var(--faint); font-size: 12px; }
+  .row .b { flex: 1; min-width: 0; }
+  .row .n { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+  .row .s { font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }
+  .row.visit { cursor: pointer; }
+  .row.visit:active { background: var(--chip); }
+  .row.ev .n { font-weight: 500; color: var(--sub); }
+  .row.ev { background: var(--grey-bg); }
+  .row.done .n { color: var(--green); }
+  .row.skip .n { text-decoration: line-through; color: var(--faint); }
+  .row.move { padding-top: 0; padding-bottom: 0; }
+  .row.move .s { font-size: 12px; color: var(--faint); }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; margin-left: 4px; vertical-align: 2px; font-weight: 600; }
+  .badge.appt { background: var(--amber-bg); color: var(--amber); }
+  .badge.real { background: var(--green-bg); color: var(--green); }
+  .badge.manual { background: var(--blue-bg); color: var(--blue); }
+  .badge.cal { background: #fff; color: var(--sub); border: 1px solid var(--line); }
+  .badge.done { background: var(--green-bg); color: var(--green); }
+  .empty { padding: 14px 12px; color: var(--faint); font-size: 14px; }
+  .day-f { display: flex; gap: 6px; padding: 6px 10px 10px; }
+
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.96); backdrop-filter: blur(10px); border-top: 1px solid var(--line); display: flex; padding: 6px 6px calc(var(--safe-b) + 6px); z-index: 20; }
+  .tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--sub); padding: 4px 0; }
+  .tabs button svg { width: 24px; height: 24px; }
+  .tabs button.on { color: var(--blue); }
+
+  .search { margin-bottom: 10px; }
+  .acc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+  .acc:active { background: var(--chip); }
+  .acc .n { font-weight: 700; color: var(--ink); }
+  .acc .s { font-size: 13px; color: var(--sub); }
+  .acc .r { font-size: 13px; color: var(--ink2); margin-top: 2px; }
+  .acc.inactive { opacity: .5; }
+  .warn { color: var(--amber); font-size: 12px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 16px; color: var(--ink); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid .full { grid-column: 1 / -1; }
+  label.f { display: block; font-size: 13px; color: var(--sub); }
+  label.f > .field, label.f > select, label.f > textarea { margin-top: 3px; }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 15px; padding: 4px 0; }
+  .chk input { width: 20px; height: 20px; }
+
+  .rule { display: grid; grid-template-columns: 74px 1fr 1fr 28px; gap: 6px; align-items: center; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+  .rule select, .rule input { padding: 7px 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff; width: 100%; min-width: 0; font-size: 15px; }
+  .rule .x { color: var(--faint); font-size: 20px; }
+  .rule-weeks { grid-column: 2 / 4; }
+
+  .sheet-bg { position: fixed; inset: 0; background: rgba(15,25,35,.35); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet { background: var(--bg); width: 100%; max-width: 640px; max-height: 92dvh; overflow: auto; border-radius: 18px 18px 0 0; padding: 14px 14px calc(var(--safe-b) + 16px); }
+  @media (min-width: 700px) { .sheet-bg { align-items: center; } .sheet { border-radius: 18px; } }
+  .sheet-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .sheet-h h2 { margin: 0; font-size: 18px; color: var(--ink); flex: 1; }
+  .menu button { display: block; width: 100%; text-align: left; padding: 13px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; font-weight: 600; }
+  .menu button.danger { color: var(--red); }
+
+  .pv { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; display: flex; gap: 10px; }
+  .pv input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+  .pv .n { font-weight: 700; color: var(--ink); }
+  .pv .s { font-size: 13px; color: var(--sub); }
+  .st { font-size: 11px; padding: 1px 7px; border-radius: 999px; font-weight: 700; margin-left: 4px; }
+  .st.new { background: var(--green-bg); color: var(--green); }
+  .st.chg { background: var(--blue-bg); color: var(--blue); }
+  .st.same { background: var(--chip); color: var(--sub); }
+  .st.del { background: var(--red-bg); color: var(--red); }
+  .unclear { font-size: 12px; color: var(--amber); }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 8px 0; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--blue); transition: width .2s; }
+
+  #toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 84px); transform: translateX(-50%) translateY(20px); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 60; max-width: 90vw; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp .8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  @media (min-width: 900px) { .days { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .day { margin-bottom: 0; } }
+</style>
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <form class="login-box" id="loginForm">
+    <h1>MR schedule</h1>
+    <p>面会ルールとカレンダーから、訪問予定を組みます。</p>
+    <input class="field" id="email" type="email" autocomplete="username" placeholder="メールアドレス" required style="margin-bottom:8px">
+    <input class="field" id="password" type="password" autocomplete="current-password" placeholder="パスワード" required style="margin-bottom:10px">
+    <button class="btn primary wide" id="loginBtn">ログイン</button>
+    <div class="err" id="loginErr"></div>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <!-- 予定 -->
+  <section id="pPlan" class="wrap">
+    <div class="top">
+      <div class="brand"><img src="icon-180.png" alt="">MR schedule</div>
+      <div class="right"><button class="btn small" id="reloadBtn" title="読み直す">↻</button></div>
+    </div>
+    <div class="weekbar">
+      <button class="navbtn" id="prevW" aria-label="前の週">‹</button>
+      <div class="lbl" id="weekLbl"></div>
+      <button class="navbtn" id="nextW" aria-label="次の週">›</button>
+    </div>
+    <div class="seg" id="modeSeg">
+      <button data-m="real" class="on">現実用</button>
+      <button data-m="report">提出用</button>
+    </div>
+    <div class="actions" id="planActions"></div>
+    <div id="planNotes"></div>
+    <div class="days" id="days"></div>
+  </section>
+
+  <!-- 得意先 -->
+  <section id="pAcc" class="wrap hidden">
+    <div class="top">
+      <div class="brand">得意先</div>
+      <div class="right"><button class="btn small blue" id="addAcc">＋ 追加</button></div>
+    </div>
+    <div class="card">
+      <h3>文章で追加・変更</h3>
+      <textarea class="field" id="nlText" rows="3" placeholder="例：〇〇クリニック 内科 山田先生を追加。火・金の12:00〜13:00、アポ必要。/ △△病院の水曜はNGになった"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+        <button class="btn primary" id="nlBtn">読み取る</button>
+        <span class="muted">AIが内容を読み取り、反映前に確認できます</span>
+      </div>
+    </div>
+    <input class="field search" id="accSearch" placeholder="施設名・診療科・先生で探す">
+    <div class="muted" id="accCount" style="margin:0 2px 8px"></div>
+    <div id="accList"></div>
+  </section>
+
+  <!-- 取り込み -->
+  <section id="pImp" class="wrap hidden">
+    <div class="top"><div class="brand">Excelの取り込み</div></div>
+    <div class="card">
+      <h3>1. ファイルを選ぶ</h3>
+      <p class="muted" style="margin:0 0 8px">得意先と面会ルールのExcel（.xlsx / .xls / .csv）。列の並びや書き方はそのままで大丈夫です。AIが列の意味と面会ルールを読み取ります。</p>
+      <input type="file" id="impFile" accept=".xlsx,.xls,.csv">
+      <div id="impSheetWrap" class="hidden" style="margin-top:10px">
+        <label class="f">シート<select class="field" id="impSheet"></select></label>
+      </div>
+      <div id="impHead" class="muted" style="margin-top:8px"></div>
+      <button class="btn primary" id="impParse" style="margin-top:10px" disabled>2. AIで読み取る</button>
+      <div class="progress hidden" id="impProg"><i></i></div>
+      <div class="muted" id="impStat"></div>
+    </div>
+    <div id="impPreview"></div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="pSet" class="wrap hidden">
+    <div class="top"><div class="brand">設定</div><div class="right"><button class="btn small" id="logout">ログアウト</button></div></div>
+    <div class="card">
+      <h3>出発する場所</h3>
+      <div class="grid">
+        <label class="f">名前<input class="field" id="sOfficeName"></label>
+        <label class="f full">住所<input class="field" id="sOfficeAddr" placeholder="例：神奈川県横浜市西区…"></label>
+      </div>
+      <div class="muted" id="sOfficeGeo" style="margin-top:6px"></div>
+    </div>
+    <div class="card">
+      <h3>勤務時間</h3>
+      <div class="grid">
+        <label class="f">開始<input class="field" type="time" id="sWorkS"></label>
+        <label class="f">終了<input class="field" type="time" id="sWorkE"></label>
+      </div>
+      <div id="sDays" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h3>予定の組み方</h3>
+      <div class="grid">
+        <label class="f">現実用：1日の上限（件）<input class="field" type="number" min="1" max="15" id="sRealMax"></label>
+        <label class="f">提出用：1日の件数<input class="field" type="number" min="1" max="20" id="sRepN"></label>
+        <label class="f">訪問のあとの余裕（分）<input class="field" type="number" min="0" max="60" id="sBuf"></label>
+        <label class="f">待ち時間の目安（分）<input class="field" type="number" min="0" max="180" id="sWait"></label>
+        <label class="f">車の平均速度（km/時）<input class="field" type="number" min="5" max="60" id="sSpeed"></label>
+        <label class="f">駐車・受付にかかる分<input class="field" type="number" min="0" max="30" id="sPark"></label>
+      </div>
+      <p class="muted" style="margin:8px 0 0">移動時間は、2点間の距離（道のりは直線の約1.35倍）と平均速度から計算しています。</p>
+    </div>
+    <div class="card">
+      <h3>カレンダーとリマインダー</h3>
+      <div class="muted" id="sCalInfo"></div>
+      <label class="f" style="margin-top:8px">提出用では見ないカレンダー（カンマ区切り）<input class="field" id="sSkipCal"></label>
+      <label class="chk"><input type="checkbox" id="sAllDay">終日の予定がある日は組まない（上のカレンダーの終日予定は除く）</label>
+      <label class="f" style="margin-top:8px">見るリマインダーのリスト（カンマ区切り。空ならすべて）<input class="field" id="sRemLists"></label>
+      <label class="f" style="margin-top:8px">時刻つきリマインダーで空ける時間（分）<input class="field" type="number" min="0" max="120" id="sRemMin"></label>
+    </div>
+    <button class="btn primary wide" id="saveSet">設定を保存</button>
+    <div class="err" id="setErr" style="margin-top:8px"></div>
+    <p class="muted" style="text-align:center;margin-top:18px" id="ver"></p>
+  </section>
+
+  <nav class="tabs">
+    <button data-p="pPlan" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M8 13.5h3M8 16.5h6"/></svg>予定</button>
+    <button data-p="pAcc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V8l8-4 8 4v12"/><path d="M9 20v-5h6v5M12 8v4M10 10h4"/></svg>得意先</button>
+    <button data-p="pImp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg>取り込み</button>
+    <button data-p="pSet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>設定</button>
+  </nav>
+</div>
+
+<div id="sheet" class="sheet-bg hidden"><div class="sheet" id="sheetBody"></div></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+// ===== 設定 =====
+const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
+const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
+const FN = "menkai";
+const APP_VERSION = "2026.12.17-1";
+const WD = ["日", "月", "火", "水", "木", "金", "土"];
+const PARSE_CHUNK = 20;
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const toast = (m, ms = 2600) => { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), ms); };
+const pad = (n) => String(n).padStart(2, "0");
+const hhmm = (m) => m == null ? "" : `${pad(Math.floor(m / 60))}:${pad(Math.round(m % 60))}`;
+const toMin = (s) => { const m = String(s || "").match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
+const mondayOf = (s) => { const d = parseYmd(s); const k = (d.getDay() + 6) % 7; d.setDate(d.getDate() - k); return ymd(d); };
+const todayYmd = () => ymd(new Date());
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const md = (s) => { const d = parseYmd(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
+const nameOf = (x) => [x.facility, x.dept, x.doctor && (x.doctor + (/(先生|医師|Dr)/.test(x.doctor) ? "" : " 先生"))].filter(Boolean).join(" ");
+
+async function api(body) {
+  const { data, error } = await sb.functions.invoke(FN, { body });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch {}
+    if (error.context?.status === 401) { await sb.auth.signOut(); showLogin(); }
+    throw new Error(msg);
+  }
+  return data;
+}
+async function busy(btn, label, fn) {
+  const old = btn.innerHTML; btn.disabled = true; btn.innerHTML = `<span class="spin"></span> ${label}`;
+  try { return await fn(); } catch (e) { toast(e.message, 5000); throw e; } finally { btn.disabled = false; btn.innerHTML = old; }
+}
+
+// ===== 状態 =====
+const S = { accounts: [], settings: {}, calendars: 0, week: null, weekStart: null, mode: "real" };
+
+// ===== 画面の切り替え =====
+function showLogin() { $("login").classList.remove("hidden"); $("app").classList.add("hidden"); }
+function showPage(id) {
+  for (const p of ["pPlan", "pAcc", "pImp", "pSet"]) $(p).classList.toggle("hidden", p !== id);
+  for (const b of document.querySelectorAll(".tabs button")) b.classList.toggle("on", b.dataset.p === id);
+  if (id === "pAcc") renderAccounts();
+  if (id === "pSet") renderSettings();
+  window.scrollTo(0, 0);
+}
+for (const b of document.querySelectorAll(".tabs button")) b.onclick = () => showPage(b.dataset.p);
+
+async function start() {
+  $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("ver").textContent = "MR schedule " + APP_VERSION;
+  const t = todayYmd(); const wd = parseYmd(t).getDay();
+  S.weekStart = mondayOf(wd === 0 || wd === 6 ? addDays(t, 2) : t); // 週末は次の週を出す
+  $("days").innerHTML = `<div class="empty"><span class="spin"></span> 読み込み中…</div>`;
+  try { await loadBase(); await loadWeek(); } catch (e) { $("days").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+async function loadBase() {
+  const d = await api({ action: "load" });
+  S.accounts = d.accounts; S.settings = d.settings; S.calendars = d.calendars;
+}
+async function loadWeek() {
+  S.week = await api({ action: "week", date: S.weekStart });
+  renderPlan();
+}
+
+// ===== 予定 =====
+$("prevW").onclick = async () => { S.weekStart = addDays(S.weekStart, -7); await loadWeekSafe(); };
+$("nextW").onclick = async () => { S.weekStart = addDays(S.weekStart, 7); await loadWeekSafe(); };
+$("reloadBtn").onclick = () => busy($("reloadBtn"), "", async () => { await loadBase(); await loadWeek(); });
+async function loadWeekSafe() {
+  renderWeekLabel();
+  $("days").innerHTML = `<div class="empty"><span class="spin"></span> 読み込み中…</div>`;
+  try { await loadWeek(); } catch (e) { $("days").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+for (const b of $("modeSeg").querySelectorAll("button")) b.onclick = () => {
+  S.mode = b.dataset.m;
+  for (const x of $("modeSeg").querySelectorAll("button")) x.classList.toggle("on", x === b);
+  renderPlan();
+};
+function renderWeekLabel() {
+  const ws = S.weekStart, we = addDays(ws, 6);
+  const t = todayYmd();
+  const tag = t >= ws && t <= we ? "（今週）" : t >= addDays(ws, -7) && t < ws ? "（来週）" : "";
+  $("weekLbl").textContent = `${md(ws)}（月）〜 ${md(we)}（日）${tag}`;
+}
+const plan = () => S.week?.[S.mode];
+const items = () => plan()?.items ?? [];
+const daysOff = () => S.week?.real?.meta?.days_off ?? [];
+function workDays() { return S.settings.work?.days ?? [1, 2, 3, 4, 5]; }
+
+function renderPlan() {
+  renderWeekLabel();
+  const W = S.week; if (!W) return;
+  const p = plan(); const t = todayYmd();
+  const inWeek = t >= S.weekStart && t <= addDays(S.weekStart, 6);
+  // ボタン
+  const acts = [];
+  acts.push(`<button class="btn primary" id="genBtn">${p ? "この週を組み直す" : "この週を組む"}</button>`);
+  if (S.mode === "real" && inWeek && W.real) acts.push(`<button class="btn" id="regenToday">今日の残りを組み直す</button>`);
+  if (S.mode === "report") acts.push(`<button class="btn" id="expBtn" ${p ? "" : "disabled"}>Excelで書き出す</button>`);
+  $("planActions").innerHTML = acts.join("");
+  $("genBtn").onclick = () => generateWeek();
+  if ($("regenToday")) $("regenToday").onclick = () => regenToday();
+  if ($("expBtn")) $("expBtn").onclick = () => exportReport();
+
+  // お知らせ
+  const notes = [];
+  if (!S.accounts.length) notes.push("得意先がまだありません。「取り込み」からExcelを読み込むか、「得意先」で追加してください。");
+  if (!S.settings.office?.lat) notes.push("出発する場所（営業所）の住所が未設定です。「設定」で入れると移動時間が正確になります。");
+  const noGeo = S.accounts.filter((a) => a.active && a.lat == null).length;
+  if (noGeo) notes.push(`住所から位置がわからない得意先が ${noGeo} 件あります（移動時間を20分として計算）。`);
+  for (const e of W.cal_errors ?? []) notes.push(e);
+  for (const n of p?.meta?.notes ?? []) notes.push(n.replace(/^(\d{4}-\d{2}-\d{2})/, (s) => md(s) + "（" + WD[parseYmd(s).getDay()] + "）"));
+  if (S.mode === "report" && p && W.real?.meta?.edited_at && p.meta?.generated_at && W.real.meta.edited_at > p.meta.generated_at) notes.push("現実用を直したあと、提出用はまだ組み直していません。");
+  $("planNotes").innerHTML = notes.length ? `<div class="notes">${notes.map((n) => `<div>${esc(n)}</div>`).join("")}</div>` : "";
+
+  const skipCal = S.settings.calendars?.skip_report ?? [];
+  const html = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(S.weekStart, i); const dow = parseYmd(d).getDay();
+    const its = items().filter((x) => x.date === d);
+    const evs = (W.events ?? []).filter((e) => e.date === d && !(S.mode === "report" && skipCal.includes(e.cal)));
+    const rems = S.mode === "real" ? (W.reminders ?? []).filter((r) => r.date === d) : [];
+    const hol = W.holidays?.[d];
+    const isWork = workDays().includes(dow) && !hol;
+    if (!isWork && !its.length && !evs.filter((e) => !e.allDay).length) continue;
+    const off = daysOff().includes(d);
+    // 並べる：訪問・予定・リマインダー
+    const rows = [];
+    for (const e of evs.filter((e) => e.allDay)) rows.push({ k: "ev", t: -1, html: rowEv("終日", e.title, e.cal) });
+    for (const r of rems.filter((r) => r.min == null)) rows.push({ k: "ev", t: -1, html: rowEv("期限", r.title, "リマインダー") });
+    for (const e of evs.filter((e) => !e.allDay)) rows.push({ k: "ev", t: e.start, html: rowEv(`${hhmm(e.start)}<small>〜${hhmm(e.end)}</small>`, e.title, e.cal) });
+    for (const r of rems.filter((r) => r.min != null)) rows.push({ k: "ev", t: r.min, html: rowEv(hhmm(r.min), r.title, "リマインダー") });
+    its.forEach((it) => rows.push({ k: "v", t: it.start, it }));
+    rows.sort((a, b) => a.t - b.t || (a.k === "ev" ? -1 : 1));
+    let body = "";
+    for (const r of rows) {
+      if (r.k === "ev") { body += r.html; continue; }
+      const it = r.it; const idx = items().indexOf(it);
+      if (S.mode === "real" && it.travel_min) body += `<div class="row move"><div class="t"></div><div class="b"><div class="s">🚗 移動 約${it.travel_min}分</div></div></div>`;
+      const badges = [
+        it.appt ? `<span class="badge appt">アポ</span>` : "",
+        S.mode === "report" && it.source === "real" ? `<span class="badge real">現実用</span>` : "",
+        it.source === "manual" ? `<span class="badge manual">手で追加</span>` : "",
+        it.status === "done" ? `<span class="badge done">済</span>` : "",
+      ].join("");
+      const acc = S.accounts.find((a) => a.id === it.account_id);
+      const sub = [acc?.note].filter(Boolean).join("　");
+      body += `<div class="row visit ${it.status === "done" ? "done" : it.status === "skip" ? "skip" : ""}" data-i="${idx}">
+        <div class="t">${hhmm(it.start)}<small>〜${hhmm(it.end)}</small></div>
+        <div class="b"><div class="n">${esc(nameOf(it))}${badges}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div></div>`;
+    }
+    const cnt = its.filter((x) => x.status !== "skip").length;
+    html.push(`<div class="day ${d === t ? "today" : ""} ${off ? "off" : ""}">
+      <div class="day-h"><span class="d ${dow === 6 ? "sat" : dow === 0 ? "sun" : ""}">${md(d)}（${WD[dow]}）</span>
+        ${hol ? `<span class="tag">${esc(hol)}</span>` : ""}${off ? `<span class="tag">組まない日</span>` : ""}
+        <span class="sp"></span><span class="cnt">${cnt} 件</span></div>
+      <div class="rows">${body || `<div class="empty">${p ? "訪問なし" : "まだ組んでいません"}</div>`}</div>
+      ${isWork ? `<div class="day-f"><button class="btn small" data-add="${d}">＋ 訪問を追加</button>${S.mode === "real" ? `<button class="btn small" data-off="${d}">${off ? "この日も組む" : "この日は組まない"}</button>` : ""}</div>` : ""}
+    </div>`);
+  }
+  $("days").innerHTML = html.join("") || `<div class="empty">この週は勤務日がありません</div>`;
+  for (const el of $("days").querySelectorAll(".row.visit")) el.onclick = () => openVisit(+el.dataset.i);
+  for (const el of $("days").querySelectorAll("[data-add]")) el.onclick = () => openAddVisit(el.dataset.add);
+  for (const el of $("days").querySelectorAll("[data-off]")) el.onclick = () => toggleOff(el.dataset.off);
+  if (inWeek && !S._scrolled) { const el = $("days").querySelector(".day.today"); if (el) { el.scrollIntoView({ block: "start", behavior: "instant" }); window.scrollBy(0, -10); S._scrolled = true; } }
+}
+function rowEv(t, title, cal) {
+  return `<div class="row ev"><div class="t">${t}</div><div class="b"><div class="n">${esc(title)}<span class="badge cal">${esc(cal)}</span></div></div></div>`;
+}
+
+async function generateWeek() {
+  const p = plan();
+  if (p?.meta?.edited_at && !confirm("手で直した内容は消えて、組み直されます。よろしいですか？")) return;
+  await busy($("genBtn"), "組んでいます…", async () => {
+    // 現実用 → 提出用 の順に組む（提出用は現実用の訪問を含む）
+    await api({ action: "generate", date: S.weekStart, kind: S.mode === "real" ? "both" : "report", days_off: daysOff() });
+    await loadWeek();
+    toast(S.mode === "real" ? "現実用と提出用を組みました" : "提出用を組み直しました");
+  });
+}
+async function regenToday() {
+  if (!confirm(`今日の ${hhmm(nowMin())} 以降を組み直します。済にした訪問と、それより前の訪問は残します。`)) return;
+  await busy($("regenToday"), "組んでいます…", async () => {
+    await api({ action: "generate", date: S.weekStart, kind: "real", days_off: daysOff(), from: { date: todayYmd(), min: nowMin() } });
+    await loadWeek(); toast("今日の残りを組み直しました");
+  });
+}
+async function savePlan(meta) {
+  const p = plan() ?? { items: [], meta: {} };
+  S.week[S.mode] = { ...p, items: p.items, meta: { ...(p.meta ?? {}), ...(meta ?? {}), edited_at: new Date().toISOString() } };
+  renderPlan();
+  try { await api({ action: "save_plan", date: S.weekStart, kind: S.mode, items: p.items, meta }); }
+  catch (e) { toast("保存できませんでした：" + e.message, 5000); }
+}
+async function toggleOff(d) {
+  const real = S.week.real ?? { items: [], meta: {} };
+  const off = new Set(real.meta?.days_off ?? []);
+  off.has(d) ? off.delete(d) : off.add(d);
+  real.meta = { ...(real.meta ?? {}), days_off: [...off] };
+  S.week.real = real;
+  renderPlan();
+  try { await api({ action: "save_plan", date: S.weekStart, kind: "real", items: real.items, meta: { days_off: [...off] } }); toast(off.has(d) ? "この日は組みません。「組み直す」で反映されます" : "この日も組みます。「組み直す」で反映されます"); }
+  catch (e) { toast(e.message, 5000); }
+}
+
+// 訪問をタップしたとき
+function openVisit(i) {
+  const it = items()[i]; if (!it) return;
+  const acc = S.accounts.find((a) => a.id === it.account_id);
+  sheet(`<div class="sheet-h"><h2>${esc(nameOf(it))}</h2><button class="btn small" data-close>閉じる</button></div>
+    <p class="muted" style="margin:-4px 0 12px">${md(it.date)}（${WD[parseYmd(it.date).getDay()]}） ${hhmm(it.start)}〜${hhmm(it.end)}${acc ? "　" + esc(ruleText(acc.rules)) : ""}</p>
+    <div class="menu">
+      ${S.mode === "real" ? `<button data-a="done">${it.status === "done" ? "「済」を外す" : "行った（済にする）"}</button>
+      <button data-a="skip">${it.status === "skip" ? "「行けなかった」を外す" : "行けなかった"}</button>` : ""}
+      <button data-a="time">時間を変える</button>
+      ${acc ? `<button data-a="acc">得意先の情報を見る</button>` : ""}
+      ${acc?.address ? `<button data-a="map">地図で開く</button>` : ""}
+      <button data-a="del" class="danger">この訪問を消す</button>
+    </div>
+    <div id="timeBox" class="card hidden"><div class="grid"><label class="f">開始<input class="field" type="time" id="vS" value="${hhmm(it.start)}"></label><label class="f">終了<input class="field" type="time" id="vE" value="${hhmm(it.end)}"></label></div>
+      <button class="btn primary wide" id="vSave" style="margin-top:10px">変更する</button></div>`);
+  for (const b of $("sheetBody").querySelectorAll("[data-a]")) b.onclick = () => {
+    const a = b.dataset.a;
+    if (a === "done") { it.status = it.status === "done" ? "plan" : "done"; closeSheet(); savePlan(); }
+    if (a === "skip") { it.status = it.status === "skip" ? "plan" : "skip"; closeSheet(); savePlan(); }
+    if (a === "del") { if (!confirm("この訪問を消しますか？")) return; items().splice(i, 1); closeSheet(); savePlan(); }
+    if (a === "time") { $("timeBox").classList.remove("hidden"); }
+    if (a === "acc") { closeSheet(); openAccount(acc); }
+    if (a === "map") window.open(`https://maps.apple.com/?q=${encodeURIComponent(acc.facility)}&address=${encodeURIComponent(acc.address)}`, "_blank");
+  };
+  $("vSave").onclick = () => {
+    const s = toMin($("vS").value), e = toMin($("vE").value);
+    if (s == null || e == null || e <= s) { toast("時間を確かめてください"); return; }
+    it.start = s; it.end = e; it.source = it.source === "real" ? "real" : it.source;
+    items().sort((a, b) => (a.date + hhmm(a.start)).localeCompare(b.date + hhmm(b.start)));
+    closeSheet(); savePlan();
+  };
+}
+function openAddVisit(d) {
+  const list = S.accounts.filter((a) => a.active);
+  sheet(`<div class="sheet-h"><h2>${md(d)}（${WD[parseYmd(d).getDay()]}）に追加</h2><button class="btn small" data-close>閉じる</button></div>
+    <input class="field" id="avQ" placeholder="施設名・先生で探す" style="margin-bottom:8px">
+    <div class="grid" style="margin-bottom:8px"><label class="f">開始<input class="field" type="time" id="avS" value="13:00"></label><label class="f">長さ（分）<input class="field" type="number" id="avL" value="15" min="5" max="180"></label></div>
+    <div id="avList"></div>`);
+  const draw = () => {
+    const q = $("avQ").value.trim().toLowerCase();
+    const hit = list.filter((a) => !q || nameOf(a).toLowerCase().includes(q)).slice(0, 60);
+    $("avList").innerHTML = hit.map((a) => `<div class="acc" data-id="${a.id}"><div class="n">${esc(nameOf(a))}</div><div class="r">${esc(ruleText(a.rules, parseYmd(d).getDay()))}</div></div>`).join("") || `<div class="empty">見つかりません</div>`;
+    for (const el of $("avList").querySelectorAll(".acc")) el.onclick = () => {
+      const a = list.find((x) => x.id === el.dataset.id); const s = toMin($("avS").value) ?? 780; const len = +$("avL").value || a.duration_min || 15;
+      const p = plan() ?? (S.week[S.mode] = { items: [], meta: {} });
+      p.items.push({ date: d, start: s, end: s + len, account_id: a.id, facility: a.facility, dept: a.dept, doctor: a.doctor, status: "plan", source: "manual", appt: !!a.appt_required });
+      p.items.sort((x, y) => (x.date + hhmm(x.start)).localeCompare(y.date + hhmm(y.start)));
+      closeSheet(); savePlan(); toast("追加しました");
+    };
+  };
+  $("avQ").oninput = draw; draw();
+}
+
+// 提出用をExcelで書き出す
+function exportReport() {
+  const p = S.week.report; if (!p) return;
+  const rows = [["日付", "曜日", "開始", "終了", "施設名", "診療科", "医師名", "備考"]];
+  for (const it of p.items.filter((x) => x.status !== "skip")) {
+    rows.push([md(it.date), WD[parseYmd(it.date).getDay()], hhmm(it.start), hhmm(it.end), it.facility ?? "", it.dept ?? "", it.doctor ?? "", it.appt ? "アポ" : ""]);
+  }
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"] = [{ wch: 7 }, { wch: 5 }, { wch: 7 }, { wch: 7 }, { wch: 28 }, { wch: 14 }, { wch: 14 }, { wch: 10 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "訪問計画");
+  XLSX.writeFile(wb, `訪問計画_${S.weekStart}.xlsx`);
+}
+
+// ===== 得意先 =====
+function ruleText(rules, onlyWd) {
+  const rs = (rules ?? []).filter((r) => onlyWd == null || r.weekday === onlyWd);
+  if (!rs.length) return onlyWd == null ? "面会ルールなし（勤務時間中いつでも）" : ((rules ?? []).some((r) => r.kind === "ok") ? "この曜日は面会の時間なし" : "いつでも");
+  // 同じ時間帯をまとめる
+  const g = new Map();
+  for (const r of rs) { const k = `${r.kind}|${hhmm(r.start_min)}-${hhmm(r.end_min)}|${r.weeks ?? ""}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r.weekday); }
+  return [...g.entries()].map(([k, wds]) => {
+    const [kind, time, weeks] = k.split("|");
+    const days = [...new Set(wds)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((w) => WD[w]).join("・");
+    return `${kind === "ng" ? "×" : ""}${weeks ? "第" + weeks.replace(/,/g, "・") + " " : ""}${days} ${time}`;
+  }).join("　");
+}
+$("accSearch").oninput = () => renderAccounts();
+function renderAccounts() {
+  const q = $("accSearch").value.trim().toLowerCase();
+  const list = S.accounts.filter((a) => !q || nameOf(a).toLowerCase().includes(q) || (a.address ?? "").toLowerCase().includes(q));
+  $("accCount").textContent = `${S.accounts.length} 件${q ? `（${list.length} 件が一致）` : ""}`;
+  $("accList").innerHTML = list.map((a) => `<div class="acc ${a.active ? "" : "inactive"}" data-id="${a.id}">
+      <div class="n">${esc(nameOf(a))}${a.appt_required ? `<span class="badge appt">アポ</span>` : ""}</div>
+      <div class="r">${esc(ruleText(a.rules))}</div>
+      <div class="s">月${+a.per_month}回・優先度${["", "高", "中", "低"][a.priority] ?? "中"}・${a.duration_min}分${a.note ? "　" + esc(a.note) : ""}</div>
+      ${a.address && a.lat == null ? `<div class="warn">住所から位置を取れていません</div>` : !a.address ? `<div class="warn">住所なし（移動時間は20分で計算）</div>` : ""}
+    </div>`).join("") || `<div class="empty">得意先がありません</div>`;
+  for (const el of $("accList").querySelectorAll(".acc")) el.onclick = () => openAccount(S.accounts.find((a) => a.id === el.dataset.id));
+}
+$("addAcc").onclick = () => openAccount(null);
+
+function openAccount(a) {
+  const x = a ?? { facility: "", dept: "", doctor: "", address: "", per_month: 2, priority: 2, duration_min: 15, appt_required: false, note: "", active: true, rules: [] };
+  let rules = (x.rules ?? []).map((r) => ({ weekday: r.weekday, start: hhmm(r.start_min), end: hhmm(r.end_min), weeks: r.weeks ?? "", kind: r.kind }));
+  sheet(`<div class="sheet-h"><h2>${a ? "得意先を編集" : "得意先を追加"}</h2><button class="btn small" data-close>閉じる</button></div>
+    <div class="card"><div class="grid">
+      <label class="f full">施設名<input class="field" id="aF" value="${esc(x.facility)}"></label>
+      <label class="f">診療科<input class="field" id="aD" value="${esc(x.dept)}"></label>
+      <label class="f">先生<input class="field" id="aDr" value="${esc(x.doctor)}"></label>
+      <label class="f full">住所<input class="field" id="aAd" value="${esc(x.address)}" placeholder="移動時間の計算に使います"></label>
+      <label class="f">月に何回<input class="field" type="number" step="0.5" min="0.25" max="20" id="aPm" value="${+x.per_month}"></label>
+      <label class="f">優先度<select class="field" id="aPr"><option value="1">高</option><option value="2">中</option><option value="3">低</option></select></label>
+      <label class="f">面会の長さ（分）<input class="field" type="number" min="5" max="180" id="aDu" value="${x.duration_min}"></label>
+      <label class="f" style="align-self:end"><span class="chk"><input type="checkbox" id="aAp" ${x.appt_required ? "checked" : ""}>アポが必要</span></label>
+      <label class="f full">メモ・注意点<input class="field" id="aN" value="${esc(x.note)}"></label>
+      <label class="f full"><span class="chk"><input type="checkbox" id="aAc" ${x.active !== false ? "checked" : ""}>予定に入れる（外すと自動では組みません）</span></label>
+    </div>
+    ${x.geo_note ? `<div class="muted" style="margin-top:6px">位置：${esc(x.geo_note)}</div>` : ""}</div>
+    <div class="card"><h3>面会できる時間</h3>
+      <p class="muted" style="margin:-4px 0 8px">「会える」が1つもなければ、勤務時間中いつでも会える扱いです。</p>
+      <div id="ruleList"></div>
+      <button class="btn small" id="ruleAdd">＋ 時間帯を追加</button>
+    </div>
+    <div style="display:flex;gap:8px">
+      ${a ? `<button class="btn danger" id="aDel">消す</button>` : ""}
+      <button class="btn primary" id="aSave" style="flex:1">保存</button>
+    </div>`);
+  $("aPr").value = String(x.priority ?? 2);
+  const draw = () => {
+    $("ruleList").innerHTML = rules.map((r, i) => `<div class="rule" data-i="${i}">
+      <select data-k="weekday">${[1, 2, 3, 4, 5, 6, 0].map((w) => `<option value="${w}" ${+r.weekday === w ? "selected" : ""}>${WD[w]}曜</option>`).join("")}</select>
+      <input type="time" data-k="start" value="${r.start}"><input type="time" data-k="end" value="${r.end}">
+      <button class="x" data-del="${i}" aria-label="消す">×</button>
+      <select data-k="kind"><option value="ok" ${r.kind === "ok" ? "selected" : ""}>会える</option><option value="ng" ${r.kind === "ng" ? "selected" : ""}>会えない</option></select>
+      <input class="rule-weeks" data-k="weeks" placeholder="第何週だけ（例 1,3）" value="${esc(r.weeks)}">
+    </div>`).join("") || `<div class="empty" style="padding:4px 0 8px">なし（いつでも）</div>`;
+    for (const el of $("ruleList").querySelectorAll("[data-k]")) el.onchange = () => { rules[+el.closest(".rule").dataset.i][el.dataset.k] = el.value; };
+    for (const el of $("ruleList").querySelectorAll("[data-del]")) el.onclick = () => { rules.splice(+el.dataset.del, 1); draw(); };
+  };
+  draw();
+  $("ruleAdd").onclick = () => { const last = rules[rules.length - 1]; rules.push({ weekday: last ? (+last.weekday % 6) + 1 : 1, start: last?.start ?? "12:00", end: last?.end ?? "13:00", weeks: "", kind: "ok" }); draw(); };
+  $("aSave").onclick = () => busy($("aSave"), "保存中…", async () => {
+    const acc = {
+      id: a?.id, facility: $("aF").value.trim(), dept: $("aD").value.trim(), doctor: $("aDr").value.trim(), address: $("aAd").value.trim(),
+      per_month: +$("aPm").value || 2, priority: +$("aPr").value, duration_min: +$("aDu").value || 15, appt_required: $("aAp").checked,
+      note: $("aN").value.trim(), active: $("aAc").checked, extra: a?.extra ?? {},
+      rules: rules.map((r) => ({ weekday: +r.weekday, start: r.start, end: r.end, weeks: r.weeks?.trim() || null, kind: r.kind })),
+    };
+    if (!acc.facility) throw new Error("施設名を入れてください");
+    await api({ action: "save_account", account: acc });
+    await loadBase(); closeSheet(); renderAccounts(); toast("保存しました");
+  });
+  if ($("aDel")) $("aDel").onclick = () => busy($("aDel"), "", async () => {
+    if (!confirm(`「${nameOf(x)}」を消しますか？`)) return;
+    await api({ action: "delete_account", id: a.id }); await loadBase(); closeSheet(); renderAccounts(); toast("消しました");
+  });
+}
+
+// 文章で追加・変更
+$("nlBtn").onclick = () => busy($("nlBtn"), "読み取り中…", async () => {
+  const text = $("nlText").value.trim(); if (!text) throw new Error("文章を入れてください");
+  const d = await api({ action: "parse", text });
+  showPreview(d.accounts, { title: "文章から読み取った内容", from: "text" });
+});
+
+// ===== 取り込み =====
+let IMP = { wb: null, rows: [], headers: [] };
+$("impFile").onchange = async () => {
+  const f = $("impFile").files[0]; if (!f) return;
+  try {
+    const buf = await f.arrayBuffer();
+    IMP.wb = XLSX.read(buf, { type: "array", cellDates: true });
+    const names = IMP.wb.SheetNames;
+    $("impSheet").innerHTML = names.map((n) => `<option>${esc(n)}</option>`).join("");
+    $("impSheetWrap").classList.toggle("hidden", names.length < 2);
+    readSheet();
+  } catch (e) { $("impHead").innerHTML = `<span class="err">読めませんでした：${esc(e.message)}</span>`; }
+};
+$("impSheet").onchange = readSheet;
+function readSheet() {
+  const ws = IMP.wb.Sheets[$("impSheet").value || IMP.wb.SheetNames[0]];
+  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" });
+  // 見出しの行：2つ以上の欄が埋まっている最初の行
+  let h = aoa.findIndex((r) => r.filter((c) => String(c).trim()).length >= 2);
+  if (h < 0) h = 0;
+  const headers = (aoa[h] ?? []).map((c, i) => String(c).trim() || `列${i + 1}`);
+  const rows = [];
+  for (let i = h + 1; i < aoa.length; i++) {
+    const r = aoa[i]; if (!r.some((c) => String(c).trim())) continue;
+    const o = { __row: i + 1 };
+    headers.forEach((k, j) => { const v = String(r[j] ?? "").trim(); if (v) o[k] = v; });
+    rows.push(o);
+  }
+  IMP.rows = rows; IMP.headers = headers;
+  $("impHead").textContent = `見出し：${headers.join("／")}　｜　${rows.length} 行`;
+  $("impParse").disabled = !rows.length;
+}
+$("impParse").onclick = () => busy($("impParse"), "読み取り中…", async () => {
+  const out = []; const n = Math.ceil(IMP.rows.length / PARSE_CHUNK);
+  $("impProg").classList.remove("hidden");
+  for (let i = 0; i < n; i++) {
+    $("impStat").textContent = `${i * PARSE_CHUNK + 1}〜${Math.min((i + 1) * PARSE_CHUNK, IMP.rows.length)} 行目を読み取っています（${i + 1}/${n}）`;
+    $("impProg").firstElementChild.style.width = `${(i / n) * 100}%`;
+    const d = await api({ action: "parse", headers: IMP.headers, rows: IMP.rows.slice(i * PARSE_CHUNK, (i + 1) * PARSE_CHUNK) });
+    out.push(...d.accounts);
+  }
+  $("impProg").firstElementChild.style.width = "100%";
+  $("impStat").textContent = `${out.length} 件を読み取りました。内容を確かめて「反映する」を押してください。`;
+  showPreview(out, { title: "読み取った内容", from: "excel" });
+});
+
+// 読み取り結果の確認（Excel・文章 共通）
+const keyOf = (a) => [a.facility, a.dept, a.doctor].map((x) => String(x ?? "").replace(/\s|　/g, "").toLowerCase()).join("|");
+function rulesSig(rules) { return (rules ?? []).map((r) => `${r.weekday}${r.kind}${typeof r.start === "number" ? hhmm(r.start) : r.start ?? hhmm(r.start_min)}${typeof r.end === "number" ? hhmm(r.end) : r.end ?? hhmm(r.end_min)}${r.weeks ?? ""}`).sort().join(","); }
+function showPreview(list, opt) {
+  const cur = new Map(S.accounts.map((a) => [keyOf(a), a]));
+  const rows = list.map((a) => {
+    const ex = cur.get(keyOf(a));
+    const status = a.op === "delete" ? "del" : !ex ? "new" : (rulesSig(a.rules) !== rulesSig(ex.rules) || (a.address && a.address !== ex.address) || (a.note && a.note !== ex.note)) ? "chg" : "same";
+    return { a, ex, status, on: status !== "same" };
+  });
+  // Excelにない得意先
+  const inFile = new Set(list.map(keyOf));
+  const missing = opt.from === "excel" ? S.accounts.filter((a) => !inFile.has(keyOf(a))) : [];
+  const label = { new: "新規", chg: "変更", same: "同じ", del: "削除" };
+  const box = opt.from === "excel" ? $("impPreview") : null;
+  const html = `<div class="sheet-h"><h2>${esc(opt.title)}</h2>${box ? "" : `<button class="btn small" data-close>閉じる</button>`}</div>
+    <p class="muted" style="margin:-4px 0 10px">新規 ${rows.filter((r) => r.status === "new").length}・変更 ${rows.filter((r) => r.status === "chg").length}・同じ ${rows.filter((r) => r.status === "same").length}${rows.some((r) => r.status === "del") ? "・削除 " + rows.filter((r) => r.status === "del").length : ""}。チェックしたものだけ反映します。</p>
+    ${rows.map((r, i) => `<label class="pv"><input type="checkbox" data-i="${i}" ${r.on ? "checked" : ""}><div>
+      <div class="n">${esc(nameOf(r.a))}<span class="st ${r.status}">${label[r.status]}</span>${r.a.appt_required ? `<span class="badge appt">アポ</span>` : ""}</div>
+      <div class="s">${esc(ruleText((r.a.rules ?? []).map((x) => ({ ...x, start_min: toMin(x.start), end_min: toMin(x.end) }))))}</div>
+      ${r.status === "chg" ? `<div class="s">今：${esc(ruleText(r.ex.rules))}</div>` : ""}
+      ${r.a.address ? `<div class="s">${esc(r.a.address)}</div>` : ""}
+      ${r.a.note ? `<div class="s">メモ：${esc(r.a.note)}</div>` : ""}
+      ${r.a.unclear ? `<div class="unclear">⚠ ${esc(r.a.unclear)}</div>` : ""}
+      ${r.a.row ? `<div class="muted">元の行：${r.a.row}</div>` : ""}
+    </div></label>`).join("")}
+    ${missing.length ? `<div class="card"><h3>Excelにない得意先（${missing.length} 件）</h3><p class="muted" style="margin:-4px 0 8px">消したいものだけチェックしてください。チェックしなければそのまま残ります。</p>
+      ${missing.map((a) => `<label class="chk"><input type="checkbox" data-del="${a.id}">${esc(nameOf(a))}</label>`).join("")}</div>` : ""}
+    <button class="btn primary wide" id="pvApply">反映する</button>`;
+  const root = box ?? (sheet(html), $("sheetBody"));
+  if (box) box.innerHTML = `<div class="card">${html}</div>`;
+  for (const el of root.querySelectorAll("input[data-i]")) el.onchange = () => { rows[+el.dataset.i].on = el.checked; };
+  root.querySelector("#pvApply").onclick = (ev) => busy(ev.currentTarget, "反映中…", async () => {
+    const pick = rows.filter((r) => r.on).map((r) => ({ ...r.a, id: r.ex?.id }));
+    const del = [...root.querySelectorAll("input[data-del]:checked")].map((el) => el.dataset.del);
+    if (!pick.length && !del.length) throw new Error("反映するものが選ばれていません");
+    const d = await api({ action: "import_apply", accounts: pick, delete_ids: del });
+    await loadBase();
+    if (box) { box.innerHTML = ""; $("impStat").textContent = ""; $("impProg").classList.add("hidden"); $("impFile").value = ""; $("impHead").textContent = ""; $("impParse").disabled = true; }
+    else { closeSheet(); $("nlText").value = ""; renderAccounts(); }
+    toast(`追加 ${d.added}・変更 ${d.updated}・削除 ${d.removed} 件を反映しました`, 4000);
+  });
+}
+
+// ===== 設定 =====
+function renderSettings() {
+  const s = S.settings;
+  $("sOfficeName").value = s.office?.name ?? "";
+  $("sOfficeAddr").value = s.office?.address ?? "";
+  $("sOfficeGeo").textContent = s.office?.address ? (s.office?.lat ? `位置：${s.office.geo_note ?? "取得済み"}` : "住所から位置を取れていません") : "";
+  $("sWorkS").value = s.work?.start ?? "09:00"; $("sWorkE").value = s.work?.end ?? "19:00";
+  const days = new Set(s.work?.days ?? [1, 2, 3, 4, 5]);
+  $("sDays").innerHTML = [1, 2, 3, 4, 5, 6, 0].map((w) => `<label class="chk"><input type="checkbox" data-wd="${w}" ${days.has(w) ? "checked" : ""}>${WD[w]}</label>`).join("");
+  $("sRealMax").value = s.plan?.real_max ?? 5; $("sRepN").value = s.plan?.report_per_day ?? 8;
+  $("sBuf").value = s.plan?.buffer_min ?? 5; $("sWait").value = s.plan?.wait_max ?? 30;
+  $("sSpeed").value = s.travel?.speed_kmh ?? 22; $("sPark").value = s.travel?.park_min ?? 5;
+  $("sSkipCal").value = (s.calendars?.skip_report ?? []).join(", ");
+  $("sAllDay").checked = s.calendars?.all_day_blocks !== false;
+  $("sRemLists").value = (s.reminders?.lists ?? []).join(", ");
+  $("sRemMin").value = s.reminders?.block_min ?? 15;
+  const cals = [...new Set((S.week?.events ?? []).map((e) => e.cal))];
+  $("sCalInfo").textContent = `つながっているGoogleカレンダー：${S.calendars} 件${cals.length ? `（この週に予定があるもの：${cals.join("、")}）` : ""}`;
+}
+const splitList = (v) => v.split(/[,、，]/).map((x) => x.trim()).filter(Boolean);
+$("saveSet").onclick = () => busy($("saveSet"), "保存中…", async () => {
+  const s = S.settings;
+  const settings = {
+    office: { ...(s.office ?? {}), name: $("sOfficeName").value.trim(), address: $("sOfficeAddr").value.trim() },
+    work: { start: $("sWorkS").value || "09:00", end: $("sWorkE").value || "19:00", days: [...document.querySelectorAll("#sDays input:checked")].map((el) => +el.dataset.wd) },
+    plan: { real_max: +$("sRealMax").value || 5, report_per_day: +$("sRepN").value || 8, buffer_min: +$("sBuf").value || 0, wait_max: +$("sWait").value || 30 },
+    travel: { ...(s.travel ?? {}), speed_kmh: +$("sSpeed").value || 22, park_min: +$("sPark").value || 0 },
+    calendars: { ...(s.calendars ?? {}), skip_report: splitList($("sSkipCal").value), all_day_blocks: $("sAllDay").checked },
+    reminders: { lists: splitList($("sRemLists").value), block_min: +$("sRemMin").value || 0 },
+  };
+  if (settings.office.address !== (s.office?.address ?? "")) { settings.office.lat = null; settings.office.lng = null; }
+  const d = await api({ action: "save_settings", settings });
+  S.settings = d.settings; renderSettings(); $("setErr").textContent = "";
+  toast(d.settings.office?.address && !d.settings.office?.lat ? "保存しました（営業所の住所から位置を取れませんでした）" : "保存しました");
+});
+$("logout").onclick = async () => { await sb.auth.signOut(); showLogin(); };
+
+// ===== シート（下から出る画面）=====
+function sheet(html) { $("sheetBody").innerHTML = html; $("sheet").classList.remove("hidden"); for (const b of $("sheetBody").querySelectorAll("[data-close]")) b.onclick = closeSheet; }
+function closeSheet() { $("sheet").classList.add("hidden"); $("sheetBody").innerHTML = ""; }
+$("sheet").onclick = (e) => { if (e.target === $("sheet")) closeSheet(); };
+
+// ===== ログイン =====
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("loginBtn").disabled = true; $("loginErr").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+  $("loginBtn").disabled = false;
+  if (error) { $("loginErr").textContent = "ログインできませんでした（" + error.message + "）"; return; }
+  start();
+});
+
+// iOSで2本指の拡大をさせない
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+if (/\/MR-schedule$/i.test(location.pathname)) location.replace(location.pathname + "/" + location.search);
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+(async () => {
+  let session = null;
+  try { session = (await sb.auth.getSession()).data.session; } catch {}
+  if (session) start(); else showLogin();
+})();
+</script>
+</body>
+</html>

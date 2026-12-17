@@ -1,0 +1,676 @@
+// MR schedule（面会ルール帳）用 Edge Function（関数名は menkai のまま）
+//
+// ログインした本人（ALLOWED_EMAIL）だけが使う action（POST JSON）:
+//   load            … 得意先・面会ルール・設定をまとめて返す
+//   save_account    … 得意先1件（＋面会ルール）を追加・更新
+//   delete_account  … 得意先を消す
+//   save_settings   … 設定を保存（営業所の住所を変えたら位置も取り直す）
+//   parse           … Excelの行や文章から、得意先と面会ルールをAIで読み取る（取り込み前の確認用）
+//   import_apply    … 読み取った内容を反映（追加・変更。消すのは選んだものだけ）
+//   geocode         … 住所から位置（緯度経度）を取る（国土地理院の住所検索、無料）
+//   week            … その週の予定表（現実用・提出用）と、カレンダー・リマインダー・祝日を返す
+//   generate        … その週の予定表を自動で組む（kind: real / report / both）
+//   save_plan       … 予定表を保存（手で直したとき）
+//
+// iPhoneショートカット用（x-menkai-token が必要）:
+//   POST ?action=reminders … リマインダーを受け取る（毎回まるごと入れ替え）
+//
+// Secrets: ALLOWED_EMAIL / ANTHROPIC_API_KEY（ほかのアプリと共用）
+//          MENKAI_GCAL_ICS_URL（GoogleカレンダーのiCal非公開URL、カンマ区切り）/ MENKAI_SHORTCUT_TOKEN
+// AIモデル: 共通設定 app_settings の menkai/parse_model
+
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const norm = (k: string) => k.toUpperCase().replace(/[^A-Z0-9]/g, "");
+function env(name: string, ...aliases: string[]): string {
+  const wanted = new Set([name, ...aliases].map(norm));
+  for (const [k, v] of Object.entries(Deno.env.toObject())) {
+    if (wanted.has(norm(k))) return v.trim().replace(/^["']|["']$/g, "").trim();
+  }
+  return "";
+}
+const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const sb = createClient(SB_URL, SERVICE);
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-menkai-token",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
+
+async function isAllowedUser(req: Request) {
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return false;
+  const r = await fetch(`${SB_URL}/auth/v1/user`, { headers: { Authorization: `Bearer ${token}`, apikey: ANON } });
+  if (!r.ok) return false;
+  const u = await r.json();
+  const allowed = env("ALLOWED_EMAIL").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+  return !!u.email && allowed.includes(String(u.email).toLowerCase());
+}
+function sameToken(a: string, b: string) {
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+const must = <T>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new HttpError(500, r.error.message); return r.data; };
+
+// ───────────── 日付・時刻（すべて日本時間で扱う。日本は夏時間なし）─────────────
+const JST = 9 * 3600e3;
+const pad = (n: number) => String(n).padStart(2, "0");
+const ymdOf = (ms: number) => { const d = new Date(ms + JST); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
+const minOf = (ms: number) => { const d = new Date(ms + JST); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+const msOf = (ymd: string, min = 0) => Date.parse(`${ymd}T00:00:00+09:00`) + min * 60e3;
+const addDays = (ymd: string, n: number) => ymdOf(msOf(ymd) + n * 864e5);
+const wdOf = (ymd: string) => new Date(msOf(ymd) + JST).getUTCDay();
+const hm = (s: string) => { const m = String(s ?? "").match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : 0; };
+const hhmm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(Math.round(m % 60))}`;
+const daysBetween = (a: string, b: string) => Math.round((msOf(b) - msOf(a)) / 864e5);
+const nthOfMonth = (ymd: string) => Math.ceil(+ymd.slice(8, 10) / 7);
+const daysInMonth = (ymd: string) => new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7), 0)).getUTCDate();
+const mondayOf = (ymd: string) => addDays(ymd, -((wdOf(ymd) + 6) % 7));
+
+// ───────────── iCal（Googleカレンダー）─────────────
+type Ev = { cal: string; title: string; date: string; start: number; end: number; allDay: boolean };
+function icsUrls(): string[] {
+  return env("MENKAI_GCAL_ICS_URL").match(/https:\/\/[^\s,、]+?basic\.ics/g) ?? [];
+}
+// deno-lint-ignore no-explicit-any
+function parseIcsDate(v: string, params: Record<string, string>): { ms: number; allDay: boolean } | null {
+  const s = (v || "").trim();
+  let m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m || params.VALUE === "DATE") { m = s.match(/^(\d{4})(\d{2})(\d{2})/); if (!m) return null; return { ms: msOf(`${m[1]}-${m[2]}-${m[3]}`), allDay: true }; }
+  m = s.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/);
+  if (!m) return null;
+  const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`;
+  // TZID 付き・時刻だけのものは日本時間とみなす
+  return { ms: m[7] ? Date.parse(iso + "Z") : Date.parse(iso + "+09:00"), allDay: false };
+}
+function parseDuration(s: string) {
+  const m = (s || "").match(/P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?/);
+  if (!m) return 0;
+  return (((+m[1] || 0) * 7 + (+m[2] || 0)) * 86400 + (+m[3] || 0) * 3600 + (+m[4] || 0) * 60 + (+m[5] || 0)) * 1000;
+}
+const WD: Record<string, number> = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+// deno-lint-ignore no-explicit-any
+function expandIcs(text: string, cal: string, from: string, to: string): Ev[] {
+  const lines = text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
+  // deno-lint-ignore no-explicit-any
+  const evs: any[] = []; let cur: any = null;
+  for (const line of lines) {
+    if (line === "BEGIN:VEVENT") { cur = { exdate: [] as number[] }; continue; }
+    if (line === "END:VEVENT") { if (cur) evs.push(cur); cur = null; continue; }
+    if (!cur) continue;
+    const i = line.indexOf(":"); if (i < 0) continue;
+    const [nameRaw, ...ps] = line.slice(0, i).split(";");
+    const name = nameRaw.toUpperCase();
+    const params: Record<string, string> = {};
+    for (const p of ps) { const [k, v] = p.split("="); params[(k || "").toUpperCase()] = (v || "").replace(/"/g, ""); }
+    const val = line.slice(i + 1);
+    if (name === "DTSTART") cur.start = parseIcsDate(val, params);
+    else if (name === "DTEND") cur.end = parseIcsDate(val, params);
+    else if (name === "DURATION") cur.dur = parseDuration(val);
+    else if (name === "RRULE") cur.rrule = Object.fromEntries(val.split(";").map((kv) => kv.split("=")));
+    else if (name === "EXDATE") for (const v of val.split(",")) { const d = parseIcsDate(v, params); if (d) cur.exdate.push(d.ms); }
+    else if (name === "RECURRENCE-ID") cur.recid = parseIcsDate(val, params)?.ms;
+    else if (name === "SUMMARY") cur.title = val.replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\n/gi, " ").replace(/\\\\/g, "\\");
+    else if (name === "UID") cur.uid = val;
+    else if (name === "STATUS") cur.status = val.toUpperCase();
+    else if (name === "TRANSP") cur.transp = val.toUpperCase();
+    else if (name === "DESCRIPTION") cur.desc = val;
+  }
+  const overridden = new Set(evs.filter((e) => e.recid != null).map((e) => `${e.uid}|${e.recid}`));
+  const fromMs = msOf(from), toMs = msOf(to) + 864e5;
+  const out: Ev[] = [];
+  const push = (startMs: number, lenMs: number, allDay: boolean, title: string) => {
+    if (startMs + lenMs <= fromMs || startMs >= toMs) return;
+    if (allDay) {
+      for (let t = startMs; t < startMs + Math.max(lenMs, 864e5); t += 864e5) {
+        const d = ymdOf(t); if (d >= from && d <= to) out.push({ cal, title, date: d, start: 0, end: 1440, allDay: true });
+      }
+      return;
+    }
+    // 日をまたぐ予定は日ごとに分ける
+    let s = startMs; const e = startMs + lenMs;
+    while (s < e) {
+      const d = ymdOf(s); const dayEnd = msOf(d) + 864e5; const ee = Math.min(e, dayEnd);
+      if (d >= from && d <= to) out.push({ cal, title, date: d, start: minOf(s), end: ee === dayEnd ? 1440 : minOf(ee), allDay: false });
+      s = ee;
+    }
+  };
+  for (const e of evs) {
+    if (!e.start || e.status === "CANCELLED" || e.transp === "TRANSPARENT") continue;
+    const allDay = e.start.allDay;
+    const len = e.end ? e.end.ms - e.start.ms : e.dur || (allDay ? 864e5 : 0);
+    const title = e.title || "(予定)";
+    if (!e.rrule || e.recid != null) { push(e.start.ms, len, allDay, title); continue; }
+    const r = e.rrule; const freq = r.FREQ; const interval = +r.INTERVAL || 1;
+    const count = r.COUNT ? +r.COUNT : Infinity;
+    const until = r.UNTIL ? parseIcsDate(r.UNTIL, {})?.ms ?? Infinity : Infinity;
+    const sDate = ymdOf(e.start.ms); const sMin = allDay ? 0 : minOf(e.start.ms);
+    const byday: string[] = r.BYDAY ? r.BYDAY.split(",") : [];
+    const bymd: number[] = r.BYMONTHDAY ? r.BYMONTHDAY.split(",").map(Number) : [];
+    const exset = new Set(e.exdate.map((x: number) => `${ymdOf(x)}|${allDay ? 0 : minOf(x)}`));
+    let n = 0;
+    // 回数指定がなければ、表示する週の少し前から数えれば足りる
+    const d0 = count === Infinity && sDate < from ? addDays(from, -7) : sDate;
+    for (let d = d0, guard = 0; d <= to && guard < 4000; d = addDays(d, 1), guard++) {
+      const wd = wdOf(d);
+      let ok = false;
+      if (freq === "DAILY") ok = daysBetween(sDate, d) % interval === 0 && (!byday.length || byday.some((b) => WD[b.slice(-2)] === wd));
+      else if (freq === "WEEKLY") {
+        const wk = Math.floor(daysBetween(mondayOf(sDate), mondayOf(d)) / 7);
+        const days = byday.length ? byday.map((b) => WD[b.slice(-2)]) : [wdOf(sDate)];
+        ok = wk % interval === 0 && days.includes(wd);
+      } else if (freq === "MONTHLY") {
+        const months = (+d.slice(0, 4) - +sDate.slice(0, 4)) * 12 + (+d.slice(5, 7) - +sDate.slice(5, 7));
+        if (months % interval === 0) {
+          if (byday.length) ok = byday.some((b) => {
+            const mm = b.match(/^([+-]?\d+)?([A-Z]{2})$/); if (!mm || WD[mm[2]] !== wd) return false;
+            if (!mm[1]) return true; const k = +mm[1];
+            if (k > 0) return nthOfMonth(d) === k;
+            return Math.ceil((daysInMonth(d) - +d.slice(8, 10) + 1) / 7) === -k;
+          });
+          else if (bymd.length) ok = bymd.some((x) => (x > 0 ? x : daysInMonth(d) + x + 1) === +d.slice(8, 10));
+          else ok = d.slice(8, 10) === sDate.slice(8, 10);
+        }
+      } else if (freq === "YEARLY") ok = (+d.slice(0, 4) - +sDate.slice(0, 4)) % interval === 0 && d.slice(5) === sDate.slice(5);
+      if (!ok) continue;
+      const occ = msOf(d, sMin);
+      if (occ > until) break;
+      n++; if (n > count) break;
+      const key = `${d}|${sMin}`;
+      if (exset.has(key) || overridden.has(`${e.uid}|${occ}`)) continue;
+      push(occ, len, allDay, title);
+    }
+  }
+  return out;
+}
+async function calendarEvents(from: string, to: string) {
+  const events: Ev[] = []; const errors: string[] = [];
+  await Promise.all(icsUrls().map(async (u, i) => {
+    try {
+      const r = await fetch(u); if (!r.ok) { errors.push(`カレンダー${i + 1}: 読めません (${r.status})`); return; }
+      const t = await r.text();
+      const cal = (t.match(/X-WR-CALNAME:(.*)/) || [])[1]?.trim() || `カレンダー${i + 1}`;
+      events.push(...expandIcs(t, cal, from, to));
+    } catch (e) { errors.push(`カレンダー${i + 1}: ${e}`); }
+  }));
+  return { events, errors };
+}
+const HOLIDAY_ICS = "https://calendar.google.com/calendar/ical/ja.japanese%23holiday%40group.v.calendar.google.com/public/basic.ics";
+async function holidays(from: string, to: string): Promise<Record<string, string>> {
+  try {
+    const r = await fetch(HOLIDAY_ICS); if (!r.ok) return {};
+    const t = await r.text();
+    // 「祝日」と書かれたものだけ（バレンタインなどの行事は除く）
+    const blocks = t.split("BEGIN:VEVENT").slice(1);
+    const hasDesc = blocks.some((b) => /DESCRIPTION:[^\r\n]*祝日/.test(b));
+    const keep = blocks.filter((b) => !hasDesc || /DESCRIPTION:[^\r\n]*祝日/.test(b)).map((b) => "BEGIN:VEVENT" + b.split("END:VEVENT")[0] + "END:VEVENT").join("\n");
+    const out: Record<string, string> = {};
+    for (const e of expandIcs(keep, "祝日", from, to)) out[e.date] = e.title;
+    return out;
+  } catch { return {}; }
+}
+
+// ───────────── 設定 ─────────────
+// deno-lint-ignore no-explicit-any
+async function settings(): Promise<Record<string, any>> {
+  const rows = must(await sb.from("mk_settings").select("key,value")) as { key: string; value: unknown }[];
+  // deno-lint-ignore no-explicit-any
+  const s: Record<string, any> = {}; for (const r of rows) s[r.key] = r.value; return s;
+}
+let appCache: { at: number; map: Record<string, unknown> } | null = null;
+async function appSetting(key: string, fallback: string) {
+  if (!appCache || Date.now() - appCache.at > 60_000) {
+    const map: Record<string, unknown> = {};
+    const { data } = await sb.from("app_settings").select("app,key,value").in("app", ["global", "menkai"]);
+    for (const r of data ?? []) map[r.app === "global" ? `global.${r.key}` : r.key] = r.value;
+    appCache = { at: Date.now(), map };
+  }
+  const v = appCache.map[key];
+  return typeof v === "string" && v.trim() ? v.trim() : fallback;
+}
+
+// ───────────── 位置と移動時間 ─────────────
+async function geocode(address: string): Promise<{ lat: number; lng: number; title: string } | null> {
+  const q = String(address || "").trim(); if (!q) return null;
+  try {
+    const r = await fetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(q)}`);
+    if (!r.ok) return null;
+    const a = await r.json();
+    if (!Array.isArray(a) || !a.length) return null;
+    const [lng, lat] = a[0].geometry.coordinates;
+    return { lat, lng, title: a[0].properties?.title ?? "" };
+  } catch { return null; }
+}
+// deno-lint-ignore no-explicit-any
+function travelMin(a: any, b: any, tr: any) {
+  if (!a || !b || a.lat == null || b.lat == null) return 20; // 位置がわからないときは20分
+  const R = 6371, toR = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * toR, dLng = (b.lng - a.lng) * toR;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * toR) * Math.cos(b.lat * toR) * Math.sin(dLng / 2) ** 2;
+  const km = 2 * R * Math.asin(Math.sqrt(h)) * (tr.road_factor ?? 1.35);
+  if (km < 0.05) return 0;
+  return Math.round(km / (tr.speed_kmh ?? 22) * 60 + (tr.park_min ?? 5));
+}
+
+// ───────────── 予定表を組む ─────────────
+type Block = { start: number; end: number; title: string; cal?: string };
+// deno-lint-ignore no-explicit-any
+type Item = Record<string, any>;
+
+// deno-lint-ignore no-explicit-any
+function windowsFor(acc: any, ymd: string, work: { s: number; e: number }) {
+  const wd = wdOf(ymd), nth = String(nthOfMonth(ymd));
+  // deno-lint-ignore no-explicit-any
+  const rules = (acc.rules ?? []).filter((r: any) => r.weekday === wd && (!r.weeks || String(r.weeks).split(/[,、\s]+/).includes(nth)));
+  // deno-lint-ignore no-explicit-any
+  const hasOk = (acc.rules ?? []).some((r: any) => r.kind === "ok");
+  // deno-lint-ignore no-explicit-any
+  let wins: { s: number; e: number }[] = rules.filter((r: any) => r.kind === "ok").map((r: any) => ({ s: r.start_min, e: r.end_min }));
+  if (!hasOk) wins = [{ s: work.s, e: work.e }]; // ルールがなければ勤務時間中いつでも
+  // ×（会えない時間）を引く
+  // deno-lint-ignore no-explicit-any
+  for (const ng of rules.filter((r: any) => r.kind === "ng")) {
+    wins = wins.flatMap((w) => {
+      if (ng.end_min <= w.s || ng.start_min >= w.e) return [w];
+      const res = []; if (ng.start_min > w.s) res.push({ s: w.s, e: ng.start_min }); if (ng.end_min < w.e) res.push({ s: ng.end_min, e: w.e }); return res;
+    });
+  }
+  return wins.map((w) => ({ s: Math.max(w.s, work.s), e: Math.min(w.e, work.e) })).filter((w) => w.e > w.s);
+}
+function firstFree(start: number, len: number, blocks: Block[]) {
+  let s = start;
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const b of blocks) if (s < b.end && s + len > b.start) { s = b.end; moved = true; }
+  }
+  return s;
+}
+const prioW = (p: number) => (p === 1 ? 1.6 : p === 3 ? 0.6 : 1);
+
+// deno-lint-ignore no-explicit-any
+async function buildWeek(weekStart: string) {
+  const to = addDays(weekStart, 6);
+  const [s, cal, hol, rem] = await Promise.all([
+    settings(), calendarEvents(weekStart, to), holidays(weekStart, to),
+    sb.from("mk_reminders").select("title,due_at,all_day,list_name"),
+  ]);
+  const lists: string[] = s.reminders?.lists ?? [];
+  const reminders = (rem.data ?? []).filter((r) => r.due_at && (!lists.length || lists.includes(r.list_name ?? "")))
+    .map((r) => ({ title: r.title, list: r.list_name, date: ymdOf(Date.parse(r.due_at)), min: r.all_day ? null : minOf(Date.parse(r.due_at)) }))
+    .filter((r) => r.date >= weekStart && r.date <= to);
+  return { s, events: cal.events, calErrors: cal.errors, holidays: hol, reminders };
+}
+
+// deno-lint-ignore no-explicit-any
+async function generate(weekStart: string, kind: "real" | "report", opts: any) {
+  const W = await buildWeek(weekStart);
+  const s = W.s;
+  const work = { s: hm(s.work?.start ?? "09:00"), e: hm(s.work?.end ?? "19:00") };
+  const workDays: number[] = s.work?.days ?? [1, 2, 3, 4, 5];
+  const pl = s.plan ?? {}; const tr = s.travel ?? {};
+  const office = s.office ?? {};
+  const skipReport: string[] = s.calendars?.skip_report ?? [];
+  const allDayBlocks = s.calendars?.all_day_blocks !== false;
+  const daysOff: string[] = opts?.days_off ?? [];
+
+  const accs = must(await sb.from("mk_accounts").select("*").eq("active", true)) as Item[];
+  const rules = must(await sb.from("mk_rules").select("*")) as Item[];
+  for (const a of accs) a.rules = rules.filter((r) => r.account_id === a.id);
+  const byId = new Map(accs.map((a) => [a.id, a]));
+
+  // これまでの訪問（現実用の予定表）から、最後に行った日を出す
+  const past = must(await sb.from("mk_plans").select("week_start,items").eq("kind", "real").lt("week_start", weekStart).order("week_start", { ascending: false }).limit(12)) as Item[];
+  const last: Record<string, string> = {};
+  for (const p of past) for (const it of p.items ?? []) if (it.account_id && it.status !== "skip" && (!last[it.account_id] || it.date > last[it.account_id])) last[it.account_id] = it.date;
+
+  // その週に今ある予定表（組み直しのとき、残す分）
+  const existing = (must(await sb.from("mk_plans").select("items").eq("week_start", weekStart).eq("kind", kind).maybeSingle()) as Item | null)?.items ?? [];
+  const realPlan = kind === "report"
+    ? ((must(await sb.from("mk_plans").select("items").eq("week_start", weekStart).eq("kind", "real").maybeSingle()) as Item | null)?.items ?? [])
+    : [];
+  const from = opts?.from as { date: string; min: number } | undefined;
+  const keep = (it: Item) => from && (it.date < from.date || (it.date === from.date && (it.start < from.min || it.status === "done")));
+  const items: Item[] = kind === "real" ? existing.filter(keep) : [];
+
+  const weekCount: Record<string, number> = {};
+  for (const it of kind === "real" ? items : realPlan) if (it.status !== "skip") weekCount[it.account_id] = (weekCount[it.account_id] ?? 0) + 1;
+  const perWeekMax = (a: Item) => Math.max(1, Math.round((+a.per_month || 1) / 4.3));
+  const notes: string[] = [];
+
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(weekStart, i);
+    if (!workDays.includes(wdOf(d)) || W.holidays[d] || daysOff.includes(d)) continue;
+    if (from && d < from.date) continue;
+    const evs = W.events.filter((e) => e.date === d && !(kind === "report" && skipReport.includes(e.cal)));
+    if (allDayBlocks && evs.some((e) => e.allDay && !skipReport.includes(e.cal))) {
+      notes.push(`${d}：終日の予定（${evs.filter((e) => e.allDay).map((e) => e.title).join("、")}）があるので組みませんでした`);
+      continue;
+    }
+    const blocks: Block[] = evs.filter((e) => !e.allDay).map((e) => ({ start: e.start, end: e.end, title: e.title, cal: e.cal }));
+    if (kind === "real") for (const r of W.reminders) if (r.date === d && r.min != null && r.min >= work.s && r.min < work.e) blocks.push({ start: r.min, end: r.min + (s.reminders?.block_min ?? 15), title: r.title, cal: "リマインダー" });
+    blocks.sort((a, b) => a.start - b.start);
+
+    if (kind === "real") {
+      const dayItems = items.filter((x) => x.date === d).sort((a, b) => a.start - b.start);
+      let t = work.s; let loc: Item = office;
+      if (from && d === from.date) t = Math.max(t, from.min);
+      if (dayItems.length) { const lastIt = dayItems[dayItems.length - 1]; t = Math.max(t, lastIt.end); loc = byId.get(lastIt.account_id) ?? office; }
+      const max = +pl.real_max || 5;
+      const used = new Set(dayItems.map((x) => x.account_id));
+      while (items.filter((x) => x.date === d).length < max) {
+        let best: Item | null = null;
+        for (const a of accs) {
+          if (used.has(a.id) || (weekCount[a.id] ?? 0) >= perWeekMax(a)) continue;
+          const interval = 30 / Math.max(0.25, +a.per_month || 1);
+          const since = last[a.id] ? daysBetween(last[a.id], d) : interval * 1.5;
+          const due = since / interval;
+          if (due < 0.6) continue; // 前回から日が浅い
+          const go = travelMin(loc, a, tr);
+          const dur = +a.duration_min || 15;
+          for (const w of windowsFor(a, d, work)) {
+            // 出発できる時刻（予定の最中は動けない）
+            let dep = firstFree(t, 1, blocks);
+            let st = Math.max(dep + go, w.s);
+            for (let k = 0; k < 6; k++) {
+              const st2 = Math.ceil(firstFree(st, dur, blocks) / 5) * 5; // 5分単位にそろえる
+              // 移動中に予定が入っていたら、その後に出発し直す
+              const clash = blocks.find((b) => b.start < st2 && b.end > dep);
+              if (clash) { dep = clash.end; st = Math.max(dep + go, w.s); continue; }
+              st = st2; break;
+            }
+            if (st + dur > w.e) continue;
+            const back = travelMin(a, office, tr);
+            if (st + dur + back > work.e) continue;
+            // 待ち時間は減点（目安を超えた分は重く）。午前に会える先がなければ午後の先を選ぶ
+            const idle = Math.max(0, st - (t + go));
+            const wm = +pl.wait_max || 30;
+            const score = due * prioW(+a.priority) * 100 - go * 1.2 - Math.min(idle, wm) * 0.4 - Math.max(0, idle - wm) * 1.0;
+            if (!best || score > best.score) best = { a, st, go, dur, score };
+            break;
+          }
+        }
+        if (!best) break;
+        const a = best.a;
+        items.push({ date: d, start: best.st, end: best.st + best.dur, account_id: a.id, facility: a.facility, dept: a.dept, doctor: a.doctor, travel_min: best.go, status: "plan", source: "auto", appt: !!a.appt_required });
+        used.add(a.id); weekCount[a.id] = (weekCount[a.id] ?? 0) + 1;
+        t = best.st + best.dur + (+pl.buffer_min || 5); loc = a;
+      }
+    } else {
+      // 提出用：現実用の訪問をそのまま入れて、1日の件数まで足す
+      const target = +pl.report_per_day || 8;
+      const day: Item[] = realPlan.filter((x: Item) => x.date === d && x.status !== "skip").map((x: Item) => ({ ...x, source: "real", status: "plan" }));
+      const used = new Set(day.map((x) => x.account_id));
+      const busy = (): Block[] => [...blocks, ...day.map((x) => ({ start: x.start - 10, end: x.end + 10, title: "" }))];
+      const cands = accs.filter((a) => !used.has(a.id))
+        .map((a) => {
+          const interval = 30 / Math.max(0.25, +a.per_month || 1);
+          const since = last[a.id] ? daysBetween(last[a.id], d) : interval * 1.5;
+          return { a, score: (since / interval) * prioW(+a.priority) - (weekCount[a.id] ?? 0) };
+        }).sort((x, y) => y.score - x.score);
+      for (const { a } of cands) {
+        if (day.length >= target) break;
+        if ((weekCount[a.id] ?? 0) >= perWeekMax(a) + 1) continue;
+        const dur = +a.duration_min || 15;
+        for (const w of windowsFor(a, d, work)) {
+          let st = firstFree(Math.max(w.s, work.s), dur, busy());
+          st = Math.ceil(st / 5) * 5;
+          if (st + dur <= w.e && st + dur <= work.e) {
+            day.push({ date: d, start: st, end: st + dur, account_id: a.id, facility: a.facility, dept: a.dept, doctor: a.doctor, status: "plan", source: "auto" });
+            used.add(a.id); weekCount[a.id] = (weekCount[a.id] ?? 0) + 1;
+            break;
+          }
+        }
+      }
+      if (day.length < target) notes.push(`${d}：面会できる時間に合う得意先が足りず ${day.length} 件です`);
+      items.push(...day);
+    }
+  }
+  items.sort((a, b) => (a.date + hhmm(a.start)).localeCompare(b.date + hhmm(b.start)));
+  const meta = { generated_at: new Date().toISOString(), days_off: daysOff, notes };
+  must(await sb.from("mk_plans").upsert({ week_start: weekStart, kind, items, meta, updated_at: new Date().toISOString() }));
+  return { items, meta };
+}
+
+// ───────────── AIで読み取る（Excelの行・文章 → 得意先と面会ルール）─────────────
+// deno-lint-ignore no-explicit-any
+async function claude(body: any) {
+  const key = env("ANTHROPIC_API_KEY", "CLAUDE_API_KEY");
+  if (!key) throw new HttpError(500, "ANTHROPIC_API_KEY が設定されていません");
+  let last = "";
+  for (let i = 0; i < 4; i++) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (r.ok) return await r.json();
+    last = await r.text();
+    if (r.status === 429 || r.status === 529 || r.status >= 500) { await new Promise((res) => setTimeout(res, 2 ** i * 1500)); continue; }
+    throw new HttpError(502, `AIのエラー (${r.status}): ${last.slice(0, 300)}`);
+  }
+  throw new HttpError(502, "AIが混み合っています。少し待ってもう一度お試しください");
+}
+const ACCOUNT_SCHEMA = {
+  type: "object",
+  properties: {
+    accounts: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          row: { type: "integer", description: "元の行番号（文章のときは0）" },
+          op: { type: "string", enum: ["upsert", "delete"], description: "文章で「消して」と言われたものだけ delete" },
+          facility: { type: "string", description: "施設名（病院・クリニック名）" },
+          dept: { type: "string", description: "診療科。なければ空" },
+          doctor: { type: "string", description: "先生の名前。なければ空" },
+          address: { type: "string", description: "住所。なければ空" },
+          per_month: { type: "number", description: "月に何回訪問したいか。書かれていなければ null" },
+          priority: { type: "integer", description: "1=高 2=中 3=低。書かれていなければ null" },
+          duration_min: { type: "integer", description: "1回の面会にかかる分。書かれていなければ null" },
+          appt_required: { type: "boolean", description: "アポが必要か。書かれていなければ null" },
+          note: { type: "string", description: "面会ルールのうち、曜日・時間にできなかった注意点（例：MR面会は2か月に1回まで、受付で名刺）" },
+          rules: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                weekday: { type: "integer", description: "0=日 1=月 … 6=土" },
+                start: { type: "string", description: "HH:MM" },
+                end: { type: "string", description: "HH:MM" },
+                weeks: { type: "string", description: "第何週だけなら \"1,3\" のように。毎週なら空" },
+                kind: { type: "string", enum: ["ok", "ng"], description: "ok=会える時間 ng=会えない時間" },
+              },
+              required: ["weekday", "start", "end", "kind"],
+            },
+          },
+          unclear: { type: "string", description: "読み取れなかった・判断に迷ったこと。なければ空" },
+        },
+        required: ["row", "op", "facility", "rules"],
+      },
+    },
+  },
+  required: ["accounts"],
+};
+// deno-lint-ignore no-explicit-any
+async function parseRows(input: { rows?: any[]; headers?: string[]; text?: string; existing?: string[] }) {
+  const model = await appSetting("parse_model", "claude-sonnet-5-5");
+  const sys = `あなたは製薬会社のMRの「面会ルール帳」を整理する係です。
+得意先（病院・クリニック・診療科・先生）ごとに、面会できる曜日と時間帯を構造化します。
+
+- 「火・木 13:00〜14:00」→ 火(2)と木(4)に ok 13:00-14:00
+- 「昼休み」「お昼」は 12:00-13:00、「午前」は 9:00-12:00、「午後」は 13:00-17:00、「夕方」は 16:00-18:00、「診療後」は 17:00-18:30 とみなし、unclear に「○○を□□とみなしました」と書く
+- 「水曜NG」「木午後不可」などは ng
+- 「第1・3水曜」は weeks に "1,3"
+- 「平日」は月〜金、「毎日」も月〜金とする
+- 「アポ制」「要アポ」は appt_required=true
+- 曜日・時間にできない条件は note に短く残す
+- 1行に複数の先生・診療科が並ぶときは、分けて別の得意先にする（row は同じ番号）
+- 書かれていないことは作らない（null か空にする）`;
+  const userText = input.text
+    ? `次の文章から、追加・変更・削除したい得意先を読み取ってください（今ある得意先の名前: ${(input.existing ?? []).slice(0, 300).join("／")}）。\n\n${input.text}`
+    : `次はExcelの表です。列の意味を判断して、各行を読み取ってください。\n見出し: ${JSON.stringify(input.headers ?? [])}\n` +
+      (input.rows ?? []).map((r: Item) => `行${r.__row}: ${JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k]) => k !== "__row")))}`).join("\n");
+  const res = await claude({
+    model, max_tokens: 8000, system: sys,
+    tools: [{ name: "accounts", description: "読み取った得意先と面会ルール", input_schema: ACCOUNT_SCHEMA }],
+    tool_choice: { type: "tool", name: "accounts" },
+    messages: [{ role: "user", content: userText }],
+  });
+  // deno-lint-ignore no-explicit-any
+  const out = res.content?.find((c: any) => c.type === "tool_use")?.input?.accounts ?? [];
+  return { accounts: out, usage: res.usage, model };
+}
+const keyOf = (a: Item) => [a.facility, a.dept, a.doctor].map((x) => String(x ?? "").replace(/\s|　/g, "").toLowerCase()).join("|");
+// deno-lint-ignore no-explicit-any
+function ruleRows(accountId: string, rules: any[]) {
+  return (rules ?? []).map((r) => ({
+    account_id: accountId, weekday: +r.weekday, start_min: typeof r.start === "number" ? r.start : hm(r.start ?? r.start_min),
+    end_min: typeof r.end === "number" ? r.end : hm(r.end ?? r.end_min), weeks: r.weeks || null, kind: r.kind === "ng" ? "ng" : "ok", note: r.note ?? null,
+  })).filter((r) => r.end_min > r.start_min && r.weekday >= 0 && r.weekday <= 6);
+}
+// deno-lint-ignore no-explicit-any
+async function saveAccount(a: any) {
+  const row: Item = {
+    facility: String(a.facility ?? "").trim(), dept: a.dept || null, doctor: a.doctor || null, address: a.address || null,
+    per_month: a.per_month ?? 2, priority: a.priority ?? 2, duration_min: a.duration_min ?? 15, appt_required: !!a.appt_required,
+    note: a.note || null, active: a.active !== false, extra: a.extra ?? {}, updated_at: new Date().toISOString(),
+  };
+  if (!row.facility) throw new HttpError(400, "施設名がありません");
+  let id = a.id;
+  if (id) {
+    const old = must(await sb.from("mk_accounts").select("address,lat").eq("id", id).single()) as Item;
+    if (old.address !== row.address || old.lat == null) Object.assign(row, await geoFields(row.address));
+    must(await sb.from("mk_accounts").update(row).eq("id", id));
+  } else {
+    Object.assign(row, await geoFields(row.address));
+    id = (must(await sb.from("mk_accounts").insert(row).select("id").single()) as Item).id;
+  }
+  if (Array.isArray(a.rules)) {
+    must(await sb.from("mk_rules").delete().eq("account_id", id));
+    const rr = ruleRows(id, a.rules); if (rr.length) must(await sb.from("mk_rules").insert(rr));
+  }
+  return id;
+}
+async function geoFields(address: string | null) {
+  if (!address) return { lat: null, lng: null, geo_note: null };
+  const g = await geocode(address);
+  return g ? { lat: g.lat, lng: g.lng, geo_note: g.title } : { lat: null, lng: null, geo_note: "住所から位置を取れませんでした" };
+}
+
+// ───────────── 入口 ─────────────
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const url = new URL(req.url);
+  try {
+    // iPhoneショートカットからリマインダーを受け取る
+    if (req.method === "POST" && url.searchParams.get("action") === "reminders") {
+      const expected = env("MENKAI_SHORTCUT_TOKEN");
+      if (!expected) return new Response("MENKAI_SHORTCUT_TOKEN がまだ入っていません", { status: 500 });
+      if (!sameToken((req.headers.get("x-menkai-token") || "").trim(), expected)) return new Response("合言葉が違います", { status: 401 });
+      const body = await req.text();
+      const rows = body.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+        const [title = "", due = "", list = "", notes = ""] = l.split(/\t|\|\|/);
+        const t = due.trim(); let at: string | null = null; let allDay = false;
+        if (t) { const d = new Date(t); if (!isNaN(d.getTime())) { at = d.toISOString(); allDay = minOf(d.getTime()) === 0; } }
+        return { title: title.trim(), due_at: at, all_day: allDay, list_name: list.trim() || null, notes: notes.trim() || null };
+      }).filter((r) => r.title);
+      must(await sb.from("mk_reminders").delete().gte("id", 0));
+      if (rows.length) must(await sb.from("mk_reminders").insert(rows));
+      return new Response(`受け取りました：${rows.length}件（期限あり ${rows.filter((r) => r.due_at).length}件）`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+
+    if (req.method !== "POST") return json({ error: "not found" }, 404);
+    if (!(await isAllowedUser(req))) return json({ error: "ログインしてください" }, 401);
+    const b = await req.json().catch(() => ({}));
+    switch (b.action) {
+      case "load": {
+        const [accs, rules, s] = await Promise.all([
+          sb.from("mk_accounts").select("*").order("facility"), sb.from("mk_rules").select("*"), settings(),
+        ]);
+        const all = must(accs) as Item[]; const rr = must(rules) as Item[];
+        for (const a of all) a.rules = rr.filter((r) => r.account_id === a.id);
+        return json({ accounts: all, settings: s, calendars: icsUrls().length });
+      }
+      case "save_account": return json({ id: await saveAccount(b.account) });
+      case "delete_account": must(await sb.from("mk_accounts").delete().eq("id", b.id)); return json({ ok: true });
+      case "save_settings": {
+        // deno-lint-ignore no-explicit-any
+        const v: Record<string, any> = b.settings ?? {};
+        if (v.office) {
+          const old = (await settings()).office ?? {};
+          if (v.office.address && (v.office.address !== old.address || old.lat == null)) {
+            const g = await geocode(v.office.address);
+            v.office = { ...v.office, lat: g?.lat ?? null, lng: g?.lng ?? null, geo_note: g ? g.title : "住所から位置を取れませんでした" };
+          }
+        }
+        for (const [k, val] of Object.entries(v)) must(await sb.from("mk_settings").upsert({ key: k, value: val, updated_at: new Date().toISOString() }));
+        return json({ settings: await settings() });
+      }
+      case "geocode": {
+        const list = must(await sb.from("mk_accounts").select("id,address").is("lat", null).not("address", "is", null).limit(40)) as Item[];
+        let ok = 0;
+        for (const a of list) { const f = await geoFields(a.address); if (f.lat != null) ok++; must(await sb.from("mk_accounts").update(f).eq("id", a.id)); }
+        return json({ tried: list.length, ok });
+      }
+      case "parse": {
+        const existing = (must(await sb.from("mk_accounts").select("facility,dept,doctor")) as Item[]).map((a) => [a.facility, a.dept, a.doctor].filter(Boolean).join(" "));
+        const r = await parseRows({ rows: b.rows, headers: b.headers, text: b.text, existing });
+        return json(r);
+      }
+      case "import_apply": {
+        const all = must(await sb.from("mk_accounts").select("id,facility,dept,doctor")) as Item[];
+        const map = new Map(all.map((a) => [keyOf(a), a.id]));
+        let added = 0, updated = 0, removed = 0;
+        for (const a of b.accounts ?? []) {
+          const id = a.id ?? map.get(keyOf(a));
+          if (a.op === "delete") { if (id) { must(await sb.from("mk_accounts").delete().eq("id", id)); removed++; } continue; }
+          // 書かれていない項目は今の値を残す
+          if (id) {
+            const cur = must(await sb.from("mk_accounts").select("*").eq("id", id).single()) as Item;
+            for (const k of ["per_month", "priority", "duration_min", "appt_required", "address", "note"]) if (a[k] == null || a[k] === "") a[k] = cur[k];
+            if (!a.rules?.length && !b.replace_empty_rules) delete a.rules;
+          }
+          await saveAccount({ ...a, id }); if (id) updated++; else added++;
+        }
+        for (const id of b.delete_ids ?? []) { must(await sb.from("mk_accounts").delete().eq("id", id)); removed++; }
+        return json({ added, updated, removed });
+      }
+      case "week": {
+        const ws = mondayOf(b.date ?? ymdOf(Date.now()));
+        const [W, plans] = await Promise.all([buildWeek(ws), sb.from("mk_plans").select("*").eq("week_start", ws)]);
+        const p = must(plans) as Item[];
+        return json({
+          week_start: ws, events: W.events, cal_errors: W.calErrors, holidays: W.holidays, reminders: W.reminders,
+          real: p.find((x) => x.kind === "real") ?? null, report: p.find((x) => x.kind === "report") ?? null,
+        });
+      }
+      case "generate": {
+        const ws = mondayOf(b.date ?? ymdOf(Date.now()));
+        const opts = { days_off: b.days_off ?? [], from: b.from };
+        if (b.kind === "report" || b.kind === "both") {
+          if (b.kind === "both") await generate(ws, "real", opts);
+          const r = await generate(ws, "report", { days_off: b.days_off ?? [] });
+          return json({ week_start: ws, ...r });
+        }
+        return json({ week_start: ws, ...(await generate(ws, "real", opts)) });
+      }
+      case "save_plan": {
+        const ws = mondayOf(b.date);
+        const kind = b.kind === "report" ? "report" : "real";
+        const cur = (must(await sb.from("mk_plans").select("meta").eq("week_start", ws).eq("kind", kind).maybeSingle()) as Item | null)?.meta ?? {};
+        must(await sb.from("mk_plans").upsert({ week_start: ws, kind, items: b.items ?? [], meta: { ...cur, ...(b.meta ?? {}), edited_at: new Date().toISOString() }, updated_at: new Date().toISOString() }));
+        return json({ ok: true });
+      }
+      default: return json({ error: "不明な操作です" }, 400);
+    }
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    console.error(e);
+    return json({ error: e instanceof Error ? e.message : String(e) }, status);
+  }
+});
