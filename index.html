@@ -224,7 +224,10 @@
       <h3>Notionから取り込む</h3>
       <p class="muted" style="margin:0 0 8px">Notionのデータベース（名前・曜日・時間・面会不可などの列）から読み込みます。AIは使わないので料金はかかりません。</p>
       <label class="f full">データベースのURL<input class="field" id="nUrl" placeholder="https://www.notion.so/..."></label>
-      <button class="btn primary" id="nImp" style="margin-top:10px">Notionから読み込む</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn primary" id="nImp">Notionから読み込む</button>
+        <button class="btn" id="nOpen">Notionを開く</button>
+      </div>
       <div class="muted" id="nStat"></div>
     </div>
     <div class="card">
@@ -303,7 +306,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-16";
+const APP_VERSION = "2026.12.17-17";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -861,6 +864,11 @@ $("impParse").onclick = () => busy($("impParse"), "読み取り中…", async ()
 
 // Notionのデータベースから取り込む
 const DEFAULT_NOTION_DB = "https://www.notion.so/4398579024068035824efb50ddb546cd";
+// 入っているURLのデータベースをNotionで開く（スマホではNotionアプリが開く）
+$("nOpen").onclick = () => {
+  const u = ($("nUrl").value || "").trim() || "https://www.notion.so/4398579024068035824efb50ddb546cd";
+  window.open(u, "_blank", "noopener");
+};
 $("nImp").onclick = () => busy($("nImp"), "読み込み中…", async () => {
   const url = $("nUrl").value.trim() || DEFAULT_NOTION_DB;
   const d = await api({ action: "notion_import", url });
