@@ -285,7 +285,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-7";
+const APP_VERSION = "2026.12.17-8";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -651,7 +651,7 @@ function exportVeeva() {
 // ===== 得意先 =====
 function ruleText(rules, onlyWd) {
   const rs = (rules ?? []).filter((r) => onlyWd == null || r.weekday === onlyWd);
-  if (!rs.length) return onlyWd == null ? "面会ルールなし（勤務時間中いつでも）" : ((rules ?? []).some((r) => r.kind === "ok") ? "この曜日は面会の時間なし" : "いつでも");
+  if (!rs.length) return onlyWd == null ? "面会できる時間なし（予定に入りません）" : "この曜日は面会の時間なし";
   // 同じ時間帯をまとめる
   const g = new Map();
   for (const r of rs) { const k = `${r.kind}|${hhmm(r.start_min)}-${hhmm(r.end_min)}|${r.weeks ?? ""}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r.weekday); }
@@ -695,7 +695,7 @@ function openAccount(a) {
     </div>
     ${x.geo_note ? `<div class="muted" style="margin-top:6px">位置：${esc(x.geo_note)}</div>` : ""}</div>
     <div class="card"><h3>面会できる時間</h3>
-      <p class="muted" style="margin:-4px 0 8px">「会える」が1つもなければ、勤務時間中いつでも会える扱いです。</p>
+      <p class="muted" style="margin:-4px 0 8px">「会える」が1つもなければ面会不可として、予定には入れません。</p>
       <div id="ruleList"></div>
       <button class="btn small" id="ruleAdd">＋ 時間帯を追加</button>
     </div>
@@ -712,7 +712,7 @@ function openAccount(a) {
       <button class="x" data-del="${i}" aria-label="消す">×</button>
       <select data-k="kind"><option value="ok" ${r.kind === "ok" ? "selected" : ""}>会える</option><option value="ng" ${r.kind === "ng" ? "selected" : ""}>会えない</option></select>
       <input class="rule-weeks" data-k="weeks" placeholder="第何週だけ（例 1,3）" value="${esc(r.weeks)}">
-    </div>`).join("") || `<div class="empty" style="padding:4px 0 8px">なし（いつでも）</div>`;
+    </div>`).join("") || `<div class="empty" style="padding:4px 0 8px">なし（面会不可）</div>`;
     for (const el of $("ruleList").querySelectorAll("[data-k]")) el.onchange = () => { rules[+el.closest(".rule").dataset.i][el.dataset.k] = el.value; };
     for (const el of $("ruleList").querySelectorAll("[data-del]")) el.onclick = () => { rules.splice(+el.dataset.del, 1); draw(); };
   };

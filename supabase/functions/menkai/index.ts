@@ -273,7 +273,7 @@ function windowsFor(acc: any, ymd: string, work: { s: number; e: number }) {
   const hasOk = (acc.rules ?? []).some((r: any) => r.kind === "ok");
   // deno-lint-ignore no-explicit-any
   let wins: { s: number; e: number }[] = rules.filter((r: any) => r.kind === "ok").map((r: any) => ({ s: r.start_min, e: r.end_min }));
-  if (!hasOk) wins = [{ s: work.s, e: work.e }]; // ルールがなければ勤務時間中いつでも
+  if (!hasOk) return []; // 「会える」がなければ面会不可
   // ×（会えない時間）を引く
   // deno-lint-ignore no-explicit-any
   for (const ng of rules.filter((r: any) => r.kind === "ng")) {
