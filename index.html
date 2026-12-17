@@ -302,7 +302,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-13";
+const APP_VERSION = "2026.12.17-14";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -602,7 +602,7 @@ async function exportReport() {
     c.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
   }
   // 日ごと（月〜金、1日10行。足りなければ増やす）
-  let r = 3; let n = 0;
+  let r = 3; let n = 0; let firstDone = false;
   for (let i = 0; i < 7; i++) {
     const d = addDays(S.weekStart, i); const dt = parseYmd(d); const dow = dt.getDay();
     if (dow === 0 || dow === 6) continue;
@@ -623,7 +623,9 @@ async function exportReport() {
     for (const col of "BCDEI") ws.mergeCells(`${col}${r0}:${col}${r1}`);
     const cB = ws.getCell(`B${r0}`); cB.value = new Date(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate())); cB.numFmt = "m\"月\"d\"日\"";
     ws.getCell(`C${r0}`).value = WD[dow];
+    // 週の最初の出勤日は出社、そのあとは直出。帰りは毎日直帰
     if (hol) ws.getCell(`D${r0}`).value = "祝日";
+    else { ws.getCell(`D${r0}`).value = firstDone ? "直出" : "出社"; firstDone = true; ws.getCell(`I${r0}`).value = "直帰"; }
     lines.forEach((ln, k) => {
       const row = r0 + k;
       if (ln.t >= 0) { const c = ws.getCell(`F${row}`); c.value = ln.t / 1440; c.numFmt = "h:mm"; }
