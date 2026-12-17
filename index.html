@@ -303,7 +303,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-15";
+const APP_VERSION = "2026.12.17-16";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -610,8 +610,8 @@ async function exportReport() {
     const hol = W.holidays?.[d];
     const lines = [];
     for (const it of p.items.filter((x) => x.date === d && x.status !== "skip")) {
-      const doc = (it.doctor ?? "").trim();
-      lines.push({ t: Math.floor(it.start / 30) * 30, name: `${it.facility ?? ""}${doc ? "　" + doc + (/先生$/.test(doc) ? "" : "先生") : ""}` });
+      // 報告用は施設名だけ。後ろの法人の種類（医療・財団・社団・社福）は消す
+      lines.push({ t: Math.floor(it.start / 30) * 30, name: String(it.facility ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").trim() });
       n++;
     }
     for (const e of (W.events ?? []).filter((e) => e.date === d && !skipCal.includes(e.cal))) {
