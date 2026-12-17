@@ -292,6 +292,7 @@ function firstFree(start: number, len: number, blocks: Block[]) {
   }
   return s;
 }
+const OFF_WORDS = /休|有給|研修|出張|学会|終日|外出|代休|振休|健診|会議|全体会|キックオフ|入社式|内勤/;
 const prioW = (p: number) => (p === 1 ? 1.6 : p === 3 ? 0.6 : 1);
 // 病院かクリニックか（手で決めていなければ施設名から）。クリニックは同じ週に同じ施設へ1回まで
 const normFac = (f: string) => String(f ?? "").replace(/\s|　/g, "");
@@ -356,8 +357,10 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
     if (!workDays.includes(wdOf(d)) || W.holidays[d] || daysOff.includes(d)) continue;
     if (from && d < from.date) continue;
     const evs = W.events.filter((e) => e.date === d && !(kind === "report" && skipReport.includes(e.cal)));
-    if (allDayBlocks && evs.some((e) => e.allDay && !skipReport.includes(e.cal))) {
-      notes.push(`${d}：終日の予定（${evs.filter((e) => e.allDay).map((e) => e.title).join("、")}）があるので組みませんでした`);
+    // 終日の予定のうち、休み・研修・出張など「一日いない」ものだけ、その日は組まない（締め切りなどの目印は組む）
+    const offDay = evs.filter((e) => e.allDay && !skipReport.includes(e.cal) && OFF_WORDS.test(e.title));
+    if (allDayBlocks && offDay.length) {
+      notes.push(`${d}：終日の予定（${offDay.map((e) => e.title).join("、")}）があるので組みませんでした`);
       continue;
     }
     const blocks: Block[] = evs.filter((e) => !e.allDay).map((e) => ({ start: e.start, end: e.end, title: e.title, cal: e.cal }));

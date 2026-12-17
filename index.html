@@ -274,7 +274,7 @@
       <h3>カレンダーとリマインダー</h3>
       <div class="muted" id="sCalInfo"></div>
       <label class="f" style="margin-top:8px">提出用では見ないカレンダー（カンマ区切り）<input class="field" id="sSkipCal"></label>
-      <label class="chk"><input type="checkbox" id="sAllDay">終日の予定がある日は組まない（上のカレンダーの終日予定は除く）</label>
+      <label class="chk"><input type="checkbox" id="sAllDay">終日の予定のうち、休み・研修・出張・学会・会議などの日は組まない（締め切りなどの目印は組みます。上のカレンダーの予定は除く）</label>
       <label class="f" style="margin-top:8px">見るリマインダーのリスト（カンマ区切り。空ならすべて）<input class="field" id="sRemLists"></label>
       <label class="f" style="margin-top:8px">時刻つきリマインダーで空ける時間（分）<input class="field" type="number" min="0" max="120" id="sRemMin"></label>
     </div>
@@ -301,7 +301,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-10";
+const APP_VERSION = "2026.12.17-11";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
