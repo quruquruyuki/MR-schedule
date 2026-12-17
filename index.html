@@ -285,7 +285,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-2";
+const APP_VERSION = "2026.12.17-3";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -387,11 +387,12 @@ function renderPlan() {
   const acts = [];
   acts.push(`<button class="btn primary" id="genBtn">${p ? "この週を組み直す" : "この週を組む"}</button>`);
   if (S.mode === "real" && inWeek && W.real) acts.push(`<button class="btn" id="regenToday">今日の残りを組み直す</button>`);
-  if (S.mode === "report") acts.push(`<button class="btn" id="expBtn" ${p ? "" : "disabled"}>Excelで書き出す</button>`);
+  if (S.mode === "report") acts.push(`<button class="btn" id="expBtn" ${p ? "" : "disabled"}>Excelで書き出す</button>`, `<button class="btn" id="veevaBtn" ${p ? "" : "disabled"}>Veeva用に書き出す</button>`);
   $("planActions").innerHTML = acts.join("");
   $("genBtn").onclick = () => generateWeek();
   if ($("regenToday")) $("regenToday").onclick = () => regenToday();
   if ($("expBtn")) $("expBtn").onclick = () => exportReport();
+  if ($("veevaBtn")) $("veevaBtn").onclick = () => exportVeeva();
 
   // お知らせ
   const notes = [];
@@ -560,6 +561,22 @@ function exportReport() {
   ws["!cols"] = [{ wch: 7 }, { wch: 5 }, { wch: 7 }, { wch: 7 }, { wch: 28 }, { wch: 14 }, { wch: 14 }, { wch: 10 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "訪問計画");
   XLSX.writeFile(wb, `訪問計画_${S.weekStart}.xlsx`);
+}
+
+// Veevaの「My Schedule」へ入れる用（Power Automate Desktop が読む）。時刻は30分単位、先生がいなければ「その他医師」
+function exportVeeva() {
+  const p = S.week.report; if (!p) return;
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["日付", "曜日", "開始", "施設名", "医師名", "診療科"].map(q).join(",")];
+  for (const it of p.items.filter((x) => x.status !== "skip")) {
+    const st = Math.floor(it.start / 30) * 30;
+    const d = parseYmd(it.date);
+    lines.push([`${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`, WD[d.getDay()], hhmm(st), it.facility ?? "", (it.doctor ?? "").trim() || "その他医師", it.dept ?? ""].map(q).join(","));
+  }
+  const blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Veeva入力_${S.weekStart}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`${lines.length - 1} 件をVeeva用に書き出しました`);
 }
 
 // ===== 得意先 =====
