@@ -760,10 +760,14 @@ Deno.serve(async (req) => {
         return json({ settings: await settings() });
       }
       case "geocode": {
-        const list = must(await sb.from("mk_accounts").select("id,address").is("lat", null).not("address", "is", null).limit(40)) as Item[];
+        // after（前回の最後のid）より後を順に処理する。取れなかった所で止まらないように
+        let q = sb.from("mk_accounts").select("id,address").is("lat", null).not("address", "is", null).order("id").limit(25);
+        if (b.after) q = q.gt("id", b.after);
+        const list = must(await q) as Item[];
         let ok = 0;
-        for (const a of list) { const f = await geoFields(a.address); if (f.lat != null) ok++; must(await sb.from("mk_accounts").update(f).eq("id", a.id)); }
-        return json({ tried: list.length, ok });
+        const failed: string[] = [];
+        for (const a of list) { const f = await geoFields(a.address); if (f.lat != null) ok++; else failed.push(a.id); must(await sb.from("mk_accounts").update(f).eq("id", a.id)); }
+        return json({ tried: list.length, ok, last: list.length ? list[list.length - 1].id : null, done: list.length < 25 });
       }
       case "parse": {
         const existing = (must(await sb.from("mk_accounts").select("facility,dept,doctor")) as Item[]).map((a) => [a.facility, a.dept, a.doctor].filter(Boolean).join(" "));

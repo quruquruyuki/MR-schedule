@@ -233,6 +233,7 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn" id="expAccXlsx">Excelに書き出す</button>
         <button class="btn" id="expAccNotion">Notionに書き出す</button>
+        <button class="btn" id="geoAll">住所から位置を取る</button>
       </div>
       <div class="muted" id="expStat" style="margin-top:6px"></div>
     </div>
@@ -302,7 +303,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-14";
+const APP_VERSION = "2026.12.17-15";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -909,6 +910,18 @@ $("expAccNotion").onclick = () => busy($("expAccNotion"), "書き出し中…", 
     if (off >= d.total) break;
   }
   $("expStat").textContent = `Notionに書き出しました：追加 ${c}・上書き ${u} 件${errs.length ? `・失敗 ${errs.length} 件（${errs.slice(0, 3).join(" / ")}）` : ""}`;
+  await loadBase();
+});
+// 住所があって位置（緯度経度）がない得意先をまとめて調べる（国土地理院・無料）
+$("geoAll").onclick = () => busy($("geoAll"), "調べています…", async () => {
+  let after = null, tried = 0, ok = 0;
+  for (let i = 0; i < 40; i++) {
+    const d = await api({ action: "geocode", after });
+    tried += d.tried; ok += d.ok; after = d.last;
+    $("expStat").textContent = `位置を調べています… ${ok} / ${tried} 件`;
+    if (d.done || !d.last) break;
+  }
+  $("expStat").textContent = tried ? `位置が取れました：${ok} / ${tried} 件${tried - ok ? `（取れなかった ${tried - ok} 件は得意先の編集で住所を直してください）` : ""}` : "位置がない得意先はありませんでした";
   await loadBase();
 });
 
