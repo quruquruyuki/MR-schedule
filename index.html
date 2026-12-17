@@ -285,7 +285,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-4";
+const APP_VERSION = "2026.12.17-5";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -691,16 +691,27 @@ $("impFile").onchange = async () => {
 $("impSheet").onchange = readSheet;
 function readSheet() {
   const ws = IMP.wb.Sheets[$("impSheet").value || IMP.wb.SheetNames[0]];
-  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" });
+  // 範囲を「値が入っているセル」までに縮める（空の書式で XFD 列まで広がっていると重い）
+  let maxR = 0, maxC = 0;
+  for (const k of Object.keys(ws)) {
+    if (k[0] === "!") continue; const c = ws[k]; if (c?.v == null || String(c.v).trim() === "") continue;
+    const a = XLSX.utils.decode_cell(k); if (a.r > maxR) maxR = a.r; if (a.c > maxC) maxC = a.c;
+  }
+  const ws2 = { ...ws, "!ref": XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR, c: maxC } }) };
+  const aoa = XLSX.utils.sheet_to_json(ws2, { header: 1, raw: false, defval: "" });
   // 見出しの行：2つ以上の欄が埋まっている最初の行
   let h = aoa.findIndex((r) => r.filter((c) => String(c).trim()).length >= 2);
   if (h < 0) h = 0;
-  const headers = (aoa[h] ?? []).map((c, i) => String(c).trim() || `列${i + 1}`);
+  // 書式だけ広がった空の列（列16380 など）は捨て、どこかに値がある列だけ使う
+  const used = [];
+  const width = Math.max(0, ...aoa.slice(h).map((r) => r.length));
+  for (let j = 0; j < width; j++) if (aoa.slice(h).some((r) => String(r[j] ?? "").trim())) used.push(j);
+  const headers = used.map((j) => String(aoa[h]?.[j] ?? "").trim() || `列${j + 1}`);
   const rows = [];
   for (let i = h + 1; i < aoa.length; i++) {
     const r = aoa[i]; if (!r.some((c) => String(c).trim())) continue;
     const o = { __row: i + 1 };
-    headers.forEach((k, j) => { const v = String(r[j] ?? "").trim(); if (v) o[k] = v; });
+    used.forEach((j, n) => { const v = String(r[j] ?? "").trim(); if (v) o[headers[n]] = v; });
     rows.push(o);
   }
   IMP.rows = rows; IMP.headers = headers;

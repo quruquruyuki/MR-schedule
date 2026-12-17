@@ -528,11 +528,20 @@ async function parseRows(input: { rows?: any[]; headers?: string[]; text?: strin
   const res = await claude({
     model, max_tokens: 8000, system: sys,
     tools: [{ name: "accounts", description: "読み取った得意先と面会ルール", input_schema: ACCOUNT_SCHEMA }],
-    tool_choice: { type: "tool", name: "accounts" },
-    messages: [{ role: "user", content: userText }],
+    // 新しいモデルは「必ずこのツールを使う」指定（tool/any）ができないので auto にして、文面で頼む
+    tool_choice: { type: "auto" },
+    messages: [{ role: "user", content: userText + "\n\n読み取った結果は、必ず accounts ツールを1回だけ呼んで返してください。" }],
   });
   // deno-lint-ignore no-explicit-any
-  const out = res.content?.find((c: any) => c.type === "tool_use")?.input?.accounts ?? [];
+  let out = res.content?.find((c: any) => c.type === "tool_use")?.input?.accounts;
+  if (!out) {
+    // ツールを使わず文章で返したときは、中のJSONを拾う
+    // deno-lint-ignore no-explicit-any
+    const txt = (res.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+    const m = txt.match(/\{[\s\S]*\}/);
+    try { out = m ? JSON.parse(m[0]).accounts : null; } catch { out = null; }
+    if (!out) throw new HttpError(502, "AIが結果を返しませんでした。もう一度試してください");
+  }
   return { accounts: out, usage: res.usage, model };
 }
 const keyOf = (a: Item) => [a.facility, a.dept, a.doctor].map((x) => String(x ?? "").replace(/\s|　/g, "").toLowerCase()).join("|");
