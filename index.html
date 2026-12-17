@@ -301,7 +301,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-11";
+const APP_VERSION = "2026.12.17-12";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -452,7 +452,7 @@ function renderPlan() {
         it.status === "done" ? `<span class="badge done">済</span>` : "",
       ].join("");
       const acc = S.accounts.find((a) => a.id === it.account_id);
-      const sub = [acc?.note].filter(Boolean).join("　");
+      const sub = ""; // 「その他」は引き継ぎ用の文章なので予定には出さない
       body += `<div class="row visit ${it.status === "done" ? "done" : it.status === "skip" ? "skip" : ""}" data-i="${idx}">
         <div class="t">${hhmm(it.start)}<small>〜${hhmm(it.end)}</small></div>
         <div class="b"><div class="n">${esc(nameOf(it))}${badges}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div></div>`;
@@ -685,7 +685,7 @@ function renderAccounts() {
   $("accList").innerHTML = list.map((a) => `<div class="acc ${a.active ? "" : "inactive"}" data-id="${a.id}">
       <div class="n">${esc(nameOf(a))}<span class="badge cal">${isClinic(a) ? "クリニック" : "病院"}</span>${a.appt_required ? `<span class="badge appt">アポ</span>` : ""}</div>
       <div class="r">${esc(ruleText(a.rules))}</div>
-      <div class="s">月${+a.per_month}回・優先度${["", "高", "中", "低"][a.priority] ?? "中"}・${a.duration_min}分${a.note ? "　" + esc(a.note) : ""}</div>
+      <div class="s">月${+a.per_month}回・優先度${["", "高", "中", "低"][a.priority] ?? "中"}・${a.duration_min}分</div>
       ${a.address && a.lat == null ? `<div class="warn">住所から位置を取れていません</div>` : !a.address ? `<div class="warn">住所なし（移動時間は20分で計算）</div>` : ""}
     </div>`).join("") || `<div class="empty">得意先がありません</div>`;
   for (const el of $("accList").querySelectorAll(".acc")) el.onclick = () => openAccount(S.accounts.find((a) => a.id === el.dataset.id));
@@ -706,7 +706,7 @@ function openAccount(a) {
       <label class="f">優先度<select class="field" id="aPr"><option value="1">高</option><option value="2">中</option><option value="3">低</option></select></label>
       <label class="f">面会の長さ（分）<input class="field" type="number" min="5" max="180" id="aDu" value="${x.duration_min}"></label>
       <label class="f" style="align-self:end"><span class="chk"><input type="checkbox" id="aAp" ${x.appt_required ? "checked" : ""}>アポが必要</span></label>
-      <label class="f full">メモ・注意点<input class="field" id="aN" value="${esc(x.note)}"></label>
+      <label class="f full">その他（引き継ぎ用。予定には出しません）<input class="field" id="aN" value="${esc(x.note)}"></label>
       <label class="f full"><span class="chk"><input type="checkbox" id="aAc" ${x.active !== false ? "checked" : ""}>予定に入れる（外すと自動では組みません）</span></label>
     </div>
     ${x.geo_note ? `<div class="muted" style="margin-top:6px">位置：${esc(x.geo_note)}</div>` : ""}</div>
@@ -916,7 +916,7 @@ function showPreview(list, opt) {
   const cur = new Map(S.accounts.map((a) => [keyOf(a), a]));
   const rows = list.map((a) => {
     const ex = cur.get(keyOf(a));
-    const status = a.op === "delete" ? "del" : !ex ? "new" : (rulesSig(a.rules) !== rulesSig(ex.rules) || (a.address && a.address !== ex.address) || (a.note && a.note !== ex.note)) ? "chg" : "same";
+    const status = a.op === "delete" ? "del" : !ex ? "new" : (rulesSig(a.rules) !== rulesSig(ex.rules) || (a.address && a.address !== ex.address)) ? "chg" : "same";
     return { a, ex, status, on: status !== "same" };
   });
   // Excelにない得意先
@@ -931,7 +931,6 @@ function showPreview(list, opt) {
       <div class="s">${esc(ruleText((r.a.rules ?? []).map((x) => ({ ...x, start_min: toMin(x.start), end_min: toMin(x.end) }))))}</div>
       ${r.status === "chg" ? `<div class="s">今：${esc(ruleText(r.ex.rules))}</div>` : ""}
       ${r.a.address ? `<div class="s">${esc(r.a.address)}</div>` : ""}
-      ${r.a.note ? `<div class="s">メモ：${esc(r.a.note)}</div>` : ""}
       ${r.a.unclear ? `<div class="unclear">⚠ ${esc(r.a.unclear)}</div>` : ""}
       ${r.a.row ? `<div class="muted">元の行：${r.a.row}</div>` : ""}
     </div></label>`).join("")}
