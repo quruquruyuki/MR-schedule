@@ -1,0 +1,279 @@
+################################################################################
+#  MR schedule → Veeva「My Schedule」自動入力（Power Automate Desktop 用）
+#
+#  フローは2つ。PADで新しいフローを2つ作り、それぞれの「---- ここから ----」〜
+#  「---- ここまで ----」の間をコピーして、PADの編集画面の真ん中（アクションを
+#  並べるところ）をクリックして Ctrl+V で貼り付ける。
+#
+#   ① 位置合わせ（最初に1回。画面の大きさやVeevaの見た目が変わったらやり直す）
+#   ② Veeva入力（毎週。MR scheduleで書き出した「Veeva入力_日付.csv」を読む）
+#
+#  使う前の準備（毎回）
+#   ・Edgeを最大化し、VeevaのMy Scheduleを「7 週」「週末を非表示」で開く
+#   ・入れたい週を表示しておく（◀ ▶ で週を合わせる）
+#   ・スケジューラのビューは「090. すべての施設」、フィルタは全部外す
+#     （住所 次を含む 横浜市鶴見区 も外す。フィルタの行数で位置がずれるため）
+#   ・動いている間はマウス・キーボードに触らない。止めたいときはPADの■（停止）
+################################################################################
+
+
+==================== ① 位置合わせ ---- ここから ----
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 1/9''' Message: $'''これからボタンなどの位置を覚えます。
+
+準備：Veevaの My Schedule を開き、ビューは「090. すべての施設」、フィルタは全部外した状態にしてください。
+
+OKを押したら5秒以内に、マウスを「フィルタ ＋」のボタンの上に置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> PlusX Y=> PlusY
+MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: PlusX Y: PlusY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+WAIT 2
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 2/9''' Message: $'''「フィルタを適用」の画面が開いたはずです。
+
+OKのあと5秒以内に、マウスを左の項目のプルダウン（「--なし--」）の上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> FieldX Y=> FieldY
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 3/9''' Message: $'''次は、真ん中の条件のプルダウン（「次に等しい」）です。
+
+OKのあと5秒以内に、マウスをその上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> OpX Y=> OpY
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 4/9''' Message: $'''次は、右の文字を入れる欄です。
+
+OKのあと5秒以内に、マウスをその上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> TextX Y=> TextY
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 5/9''' Message: $'''次は「追加」ボタン、そのあと「適用」ボタンです。
+
+OKのあと5秒以内に「追加」の上へ。さらに5秒後までに「適用」の上へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> AddX Y=> AddY
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> ApplyX Y=> ApplyY
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/9''' Message: $'''ここで一度、手で操作してください。
+1) 「フィルタを適用」の画面で「施設/医師 ▶ 施設/医師名」「次を含む」「あしほ総合」を入れて 追加 → 適用
+2) 施設が1件だけ一番上に出たら、OKを押す
+
+OKのあと5秒以内に、そのカードの右上のマークの上にマウスを置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> MarkX Y=> MarkY
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 7/9''' Message: $'''もう一度、手で操作してください。
+1) マークを押して先生の一覧にする
+2) 「フィルタ ＋」で「施設/医師 ▶ 施設/医師名」「次を含む」「大川」→ 追加 → 適用
+3) 先生が1行だけ一番上に出たら、OKを押す
+
+OKのあと5秒以内に「先生の名前の文字」の上へ。
+さらに5秒後までに、そのフィルタの「×」の上へ。
+さらに5秒後までに、ビューの右の「⬆」の上へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> RowX Y=> RowY
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> DelX Y=> DelY
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> UpX Y=> UpY
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 8/9''' Message: $'''予定表のスクロールを合わせます。
+
+OKのあと5秒以内に、予定表のいちばん左の時刻の列（「9:00」などが書いてある細い列）の空いているところにマウスを置いてください。
+そこをクリックしてから、キーで一番上までスクロールします。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> GutterX Y=> GutterY
+MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Home}''' DelayBetweenKeystrokes: 20 SendTextAsHardwareKeys: False
+WAIT 1
+SET ScrollN TO 0
+SET Done TO $'''いいえ'''
+LOOP WHILE (Done) = ($'''いいえ''')
+    Display.ShowMessageDialog.ShowMessage Title: $'''スクロール合わせ''' Message: $'''予定表のいちばん上に見えている時刻が「9:00」か「8:30」くらいになりましたか？
+
+（今 %ScrollN% 回 下へ動かしました。0:00 のままで動かない場合は「キャンセル」で止めて、Claudeに伝えてください）''' Icon: Display.Icon.Question Buttons: Display.Buttons.YesNoCancel DefaultButton: Display.DefaultButton.Button2 IsTopMost: True ButtonPressed=> Btn
+    IF Btn = $'''Yes''' THEN
+        SET Done TO $'''はい'''
+    ELSE IF Btn = $'''Cancel''' THEN
+        EXIT Code: 0
+    ELSE
+        MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Down}''' DelayBetweenKeystrokes: 20 SendTextAsHardwareKeys: False
+        Variables.IncreaseVariable Value: ScrollN IncrementValue: 1
+        WAIT 1
+    END
+END
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 9/9''' Message: $'''最後に、予定表の2か所です。
+
+OKのあと5秒以内に「月曜日の列の真ん中で、9:00 の横線の上」へ。
+さらに5秒後までに「金曜日の列の真ん中で、18:00 の横線の上」へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> MonX Y=> Y9
+WAIT 5
+MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> FriX Y=> Y18
+SET Out TO $'''SET PlusX TO %PlusX%
+SET PlusY TO %PlusY%
+SET FieldX TO %FieldX%
+SET FieldY TO %FieldY%
+SET OpX TO %OpX%
+SET OpY TO %OpY%
+SET TextX TO %TextX%
+SET TextY TO %TextY%
+SET AddX TO %AddX%
+SET AddY TO %AddY%
+SET ApplyX TO %ApplyX%
+SET ApplyY TO %ApplyY%
+SET MarkX TO %MarkX%
+SET MarkY TO %MarkY%
+SET RowX TO %RowX%
+SET RowY TO %RowY%
+SET DelX TO %DelX%
+SET DelY TO %DelY%
+SET UpX TO %UpX%
+SET UpY TO %UpY%
+SET GutterX TO %GutterX%
+SET GutterY TO %GutterY%
+SET ScrollN TO %ScrollN%
+SET MonX TO %MonX%
+SET FriX TO %FriX%
+SET Y9 TO %Y9%
+SET Y18 TO %Y18%'''
+Clipboard.SetText Text: Out
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 完了''' Message: $'''覚えた位置をクリップボードにコピーしました。
+
+②「Veeva入力」フローを開き、いちばん上の「SET PlusX TO …」から「SET Y18 TO …」までの行を選んで消し、そこに Ctrl+V で貼り付けて保存してください。
+
+（手で入れたフィルタ「大川」「あしほ総合」は × で外しておいてください）
+
+%Out%''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+==================== ① 位置合わせ ---- ここまで ----
+
+
+
+==================== ② Veeva入力 ---- ここから ----
+# ↓ この27行は ①位置合わせ の結果で置き換える（今の数字は仮）
+SET PlusX TO 0
+SET PlusY TO 0
+SET FieldX TO 0
+SET FieldY TO 0
+SET OpX TO 0
+SET OpY TO 0
+SET TextX TO 0
+SET TextY TO 0
+SET AddX TO 0
+SET AddY TO 0
+SET ApplyX TO 0
+SET ApplyY TO 0
+SET MarkX TO 0
+SET MarkY TO 0
+SET RowX TO 0
+SET RowY TO 0
+SET DelX TO 0
+SET DelY TO 0
+SET UpX TO 0
+SET UpY TO 0
+SET GutterX TO 0
+SET GutterY TO 0
+SET ScrollN TO 0
+SET MonX TO 0
+SET FriX TO 0
+SET Y9 TO 0
+SET Y18 TO 0
+# ↑ ここまで置き換え
+IF PlusX = 0 THEN
+    Display.ShowMessageDialog.ShowMessage Title: $'''Veeva入力''' Message: $'''先に ①位置合わせ をして、結果をこのフローのいちばん上に貼り付けてください。''' Icon: Display.Icon.Warning Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+    EXIT Code: 0
+END
+Display.SelectFileDialog.SelectFile Title: $'''MR scheduleで書き出した「Veeva入力_….csv」を選ぶ''' FileFilter: $'''*.csv''' IsTopMost: True CheckIfFileExists: True SelectedFile=> CsvFile ButtonPressed=> Btn
+IF Btn = $'''Cancel''' THEN
+    EXIT Code: 0
+END
+File.ReadFromCSVFile.ReadCSV CSVFile: CsvFile Encoding: File.CSVEncoding.UTF8 TrimFields: True FirstLineContainsColumnNames: True ColumnsSeparator: File.CSVColumnsSeparator.SystemDefault CSVTable=> Plan
+Display.ShowMessageDialog.ShowMessage Title: $'''Veeva入力''' Message: $'''%Plan.RowsCount% 件をVeevaに入れます。
+
+・Edgeは最大化、My Schedule は入れたい週を表示
+・ビューは「090. すべての施設」、フィルタは全部外す
+・終わるまでマウスとキーボードに触らない（止めるときはPADの停止ボタン）
+
+始めますか？''' Icon: Display.Icon.Question Buttons: Display.Buttons.OKCancel DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+IF Btn = $'''Cancel''' THEN
+    EXIT Code: 0
+END
+WAIT 2
+SET ColW TO (FriX - MonX) / 4
+SET SlotH TO (Y18 - Y9) / 18
+SET Count TO 0
+LOOP FOREACH Row IN Plan
+    Text.ToNumber Text: Row['列'] Number=> Col
+    Text.ToNumber Text: Row['開始分'] Number=> StartMin
+    # ---- 1. 施設名で絞る（090. すべての施設）----
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: PlusX Y: PlusY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 2
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: FieldX Y: FieldY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.5
+    MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Down}{Enter}''' DelayBetweenKeystrokes: 100 SendTextAsHardwareKeys: False
+    WAIT 0.5
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: OpX Y: OpY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.5
+    MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Down}{Down}{Enter}''' DelayBetweenKeystrokes: 100 SendTextAsHardwareKeys: False
+    WAIT 0.5
+    Clipboard.SetText Text: Row['施設名']
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: TextX Y: TextY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Control}({A}){Control}({V})''' DelayBetweenKeystrokes: 50 SendTextAsHardwareKeys: False
+    WAIT 0.5
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: AddX Y: AddY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.5
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: ApplyX Y: ApplyY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 3
+    # ---- 2. 施設のマークを押して先生の一覧へ ----
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: MarkX Y: MarkY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 3
+    # ---- 3. 医師名で絞る ----
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: PlusX Y: PlusY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 2
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: FieldX Y: FieldY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.5
+    MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Down}{Enter}''' DelayBetweenKeystrokes: 100 SendTextAsHardwareKeys: False
+    WAIT 0.5
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: OpX Y: OpY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.5
+    MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Down}{Down}{Enter}''' DelayBetweenKeystrokes: 100 SendTextAsHardwareKeys: False
+    WAIT 0.5
+    Clipboard.SetText Text: Row['医師名']
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: TextX Y: TextY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Control}({A}){Control}({V})''' DelayBetweenKeystrokes: 50 SendTextAsHardwareKeys: False
+    WAIT 0.5
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: AddX Y: AddY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.5
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: ApplyX Y: ApplyY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 3
+    # ---- 4. 予定表を 9:00 が一番上の位置にそろえる ----
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Home}''' DelayBetweenKeystrokes: 20 SendTextAsHardwareKeys: False
+    WAIT 0.5
+    LOOP K FROM 1 TO ScrollN STEP 1
+        MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Down}''' DelayBetweenKeystrokes: 20 SendTextAsHardwareKeys: False
+        WAIT 0.2
+    END
+    WAIT 1
+    # ---- 5. 先生の行を「曜日 × 時刻」へドラッグ ----
+    SET DropX TO MonX + Col * ColW
+    SET DropY TO Y9 + (StartMin - 540) / 30 * SlotH + SlotH / 2
+    Variables.TruncateNumber.GetIntegerPart Number: DropX Result=> DropX
+    Variables.TruncateNumber.GetIntegerPart Number: DropY Result=> DropY
+    MouseAndKeyboard.MoveMouse X: RowX Y: RowY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.3
+    MouseAndKeyboard.SendMouseClick.Click ClickType: MouseAndKeyboard.MouseClickType.LeftButtonDown MillisecondsDelay: 0
+    WAIT 0.3
+    MouseAndKeyboard.MoveMouse X: RowX - 40 Y: RowY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Animated
+    MouseAndKeyboard.MoveMouse X: DropX Y: DropY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Animated
+    WAIT 0.5
+    MouseAndKeyboard.SendMouseClick.Click ClickType: MouseAndKeyboard.MouseClickType.LeftButtonUp MillisecondsDelay: 0
+    WAIT 3
+    # ポップアップを消すため、マウスを時刻の列へ逃がす
+    MouseAndKeyboard.MoveMouse X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 1
+    # ---- 6. 医師名のフィルタを外す → ⬆で全施設へ → 施設名のフィルタを外す ----
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: DelX Y: DelY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 3
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: UpX Y: UpY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 3
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: DelX Y: DelY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 3
+    Variables.IncreaseVariable Value: Count IncrementValue: 1
+END
+Display.ShowMessageDialog.ShowMessage Title: $'''Veeva入力 完了''' Message: $'''%Count% 件を入れました。予定表で、施設・先生・時刻が合っているか確かめてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+==================== ② Veeva入力 ---- ここまで ----
