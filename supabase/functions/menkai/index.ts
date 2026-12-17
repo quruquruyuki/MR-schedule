@@ -498,6 +498,8 @@ const ACCOUNT_SCHEMA = {
               required: ["weekday", "start", "end", "kind"],
             },
           },
+          code: { type: "string", description: "施設コード（表にあれば）。なければ空" },
+          active: { type: "boolean", description: "面会不可なら false。それ以外は null" },
           unclear: { type: "string", description: "読み取れなかった・判断に迷ったこと。なければ空" },
         },
         required: ["row", "op", "facility", "rules"],
@@ -520,7 +522,17 @@ async function parseRows(input: { rows?: any[]; headers?: string[]; text?: strin
 - 「アポ制」「要アポ」は appt_required=true
 - 曜日・時間にできない条件は note に短く残す
 - 1行に複数の先生・診療科が並ぶときは、分けて別の得意先にする（row は同じ番号）
-- 書かれていないことは作らない（null か空にする）`;
+- 書かれていないことは作らない（null か空にする）
+
+表が「○をつける形」のとき（見出しに時刻や曜日が並んでいる表）:
+- 見出しが時刻（11:30、12:00、13:00 など）の列に○があれば、その時刻から30分を会える時間とする（13:00に○→13:00-13:30）
+- 見出しが曜日（月・火・水・木・金）の列に○があれば、その曜日に会える
+- 時刻の○と曜日の○を掛け合わせて rules にする（月・火に○、13:00と18:30に○ → 月13:00-13:30、月18:30-19:00、火13:00-13:30、火18:30-19:00）
+- 時刻に○があって曜日に○がなければ月〜金、曜日だけ○で時刻に○がなければ、その曜日の 9:00-19:00
+- 「面会不可」に○があれば active=false にし、rules は空
+- 施設名は書かれているとおりに残す（「医療」「財団」など後ろの文字も消さない。Veevaで探すときに使うため）
+- 「コード」は code に入れる
+- 「その他」などの自由記述は、特定の先生の面会時間（例「副院長12:00月火水金」）が読み取れればその先生を別の得意先にしてルールを作る。それ以外の人間関係・処方状況などのメモは note に短くまとめる`;
   const userText = input.text
     ? `次の文章から、追加・変更・削除したい得意先を読み取ってください（今ある得意先の名前: ${(input.existing ?? []).slice(0, 300).join("／")}）。\n\n${input.text}`
     : `次はExcelの表です。列の意味を判断して、各行を読み取ってください。\n見出し: ${JSON.stringify(input.headers ?? [])}\n` +
@@ -557,7 +569,7 @@ async function saveAccount(a: any) {
   const row: Item = {
     facility: String(a.facility ?? "").trim(), dept: a.dept || null, doctor: a.doctor || null, address: a.address || null,
     per_month: a.per_month ?? 2, priority: a.priority ?? 2, duration_min: a.duration_min ?? 15, appt_required: !!a.appt_required,
-    note: a.note || null, active: a.active !== false, extra: a.extra ?? {}, updated_at: new Date().toISOString(),
+    note: a.note || null, active: a.active !== false, extra: { ...(a.extra ?? {}), ...(a.code ? { code: String(a.code) } : {}) }, updated_at: new Date().toISOString(),
     facility_type: a.facility_type === "hospital" || a.facility_type === "clinic" ? a.facility_type : null,
   };
   if (!row.facility) throw new HttpError(400, "施設名がありません");
@@ -652,7 +664,8 @@ Deno.serve(async (req) => {
           // 書かれていない項目は今の値を残す
           if (id) {
             const cur = must(await sb.from("mk_accounts").select("*").eq("id", id).single()) as Item;
-            for (const k of ["per_month", "priority", "duration_min", "appt_required", "address", "note", "facility_type"]) if (a[k] == null || a[k] === "") a[k] = cur[k];
+            for (const k of ["per_month", "priority", "duration_min", "appt_required", "address", "note", "facility_type", "active"]) if (a[k] == null || a[k] === "") a[k] = cur[k];
+            a.extra = { ...(cur.extra ?? {}), ...(a.extra ?? {}) };
             if (!a.rules?.length && !b.replace_empty_rules) delete a.rules;
           }
           await saveAccount({ ...a, id }); if (id) updated++; else added++;

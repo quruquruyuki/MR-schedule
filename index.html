@@ -750,7 +750,7 @@ function showPreview(list, opt) {
   const html = `<div class="sheet-h"><h2>${esc(opt.title)}</h2>${box ? "" : `<button class="btn small" data-close>閉じる</button>`}</div>
     <p class="muted" style="margin:-4px 0 10px">新規 ${rows.filter((r) => r.status === "new").length}・変更 ${rows.filter((r) => r.status === "chg").length}・同じ ${rows.filter((r) => r.status === "same").length}${rows.some((r) => r.status === "del") ? "・削除 " + rows.filter((r) => r.status === "del").length : ""}。チェックしたものだけ反映します。</p>
     ${rows.map((r, i) => `<label class="pv"><input type="checkbox" data-i="${i}" ${r.on ? "checked" : ""}><div>
-      <div class="n">${esc(nameOf(r.a))}<span class="st ${r.status}">${label[r.status]}</span>${r.a.appt_required ? `<span class="badge appt">アポ</span>` : ""}</div>
+      <div class="n">${esc(nameOf(r.a))}<span class="st ${r.status}">${label[r.status]}</span>${r.a.appt_required ? `<span class="badge appt">アポ</span>` : ""}${r.a.active === false ? `<span class="badge">面会不可</span>` : ""}</div>
       <div class="s">${esc(ruleText((r.a.rules ?? []).map((x) => ({ ...x, start_min: toMin(x.start), end_min: toMin(x.end) }))))}</div>
       ${r.status === "chg" ? `<div class="s">今：${esc(ruleText(r.ex.rules))}</div>` : ""}
       ${r.a.address ? `<div class="s">${esc(r.a.address)}</div>` : ""}
