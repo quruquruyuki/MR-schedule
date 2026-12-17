@@ -285,7 +285,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-1";
+const APP_VERSION = "2026.12.17-2";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -303,6 +303,8 @@ const mondayOf = (s) => { const d = parseYmd(s); const k = (d.getDay() + 6) % 7;
 const todayYmd = () => ymd(new Date());
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const md = (s) => { const d = parseYmd(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
+const isClinic = (a) => a.facility_type ? a.facility_type === "clinic" : !/病院|医療センター/.test(a.facility ?? "");
+const normFac = (f) => String(f ?? "").replace(/\s|　/g, "");
 const nameOf = (x) => [x.facility, x.dept, x.doctor && (x.doctor + (/(先生|医師|Dr)/.test(x.doctor) ? "" : " 先生"))].filter(Boolean).join(" ");
 
 async function api(body) {
@@ -537,6 +539,7 @@ function openAddVisit(d) {
     $("avList").innerHTML = hit.map((a) => `<div class="acc" data-id="${a.id}"><div class="n">${esc(nameOf(a))}</div><div class="r">${esc(ruleText(a.rules, parseYmd(d).getDay()))}</div></div>`).join("") || `<div class="empty">見つかりません</div>`;
     for (const el of $("avList").querySelectorAll(".acc")) el.onclick = () => {
       const a = list.find((x) => x.id === el.dataset.id); const s = toMin($("avS").value) ?? 780; const len = +$("avL").value || a.duration_min || 15;
+      if (isClinic(a) && items().some((it) => it.status !== "skip" && normFac(it.facility) === normFac(a.facility)) && !confirm(`「${a.facility}」はこの週にもう入っています（クリニックは週1回まで）。それでも追加しますか？`)) return;
       const p = plan() ?? (S.week[S.mode] = { items: [], meta: {} });
       p.items.push({ date: d, start: s, end: s + len, account_id: a.id, facility: a.facility, dept: a.dept, doctor: a.doctor, status: "plan", source: "manual", appt: !!a.appt_required });
       p.items.sort((x, y) => (x.date + hhmm(x.start)).localeCompare(y.date + hhmm(y.start)));
@@ -578,7 +581,7 @@ function renderAccounts() {
   const list = S.accounts.filter((a) => !q || nameOf(a).toLowerCase().includes(q) || (a.address ?? "").toLowerCase().includes(q));
   $("accCount").textContent = `${S.accounts.length} 件${q ? `（${list.length} 件が一致）` : ""}`;
   $("accList").innerHTML = list.map((a) => `<div class="acc ${a.active ? "" : "inactive"}" data-id="${a.id}">
-      <div class="n">${esc(nameOf(a))}${a.appt_required ? `<span class="badge appt">アポ</span>` : ""}</div>
+      <div class="n">${esc(nameOf(a))}<span class="badge cal">${isClinic(a) ? "クリニック" : "病院"}</span>${a.appt_required ? `<span class="badge appt">アポ</span>` : ""}</div>
       <div class="r">${esc(ruleText(a.rules))}</div>
       <div class="s">月${+a.per_month}回・優先度${["", "高", "中", "低"][a.priority] ?? "中"}・${a.duration_min}分${a.note ? "　" + esc(a.note) : ""}</div>
       ${a.address && a.lat == null ? `<div class="warn">住所から位置を取れていません</div>` : !a.address ? `<div class="warn">住所なし（移動時間は20分で計算）</div>` : ""}
@@ -595,6 +598,7 @@ function openAccount(a) {
       <label class="f full">施設名<input class="field" id="aF" value="${esc(x.facility)}"></label>
       <label class="f">診療科<input class="field" id="aD" value="${esc(x.dept)}"></label>
       <label class="f">先生<input class="field" id="aDr" value="${esc(x.doctor)}"></label>
+      <label class="f full">種別<select class="field" id="aTy"><option value="">名前から自動（今は${isClinic({ ...x, facility_type: null }) ? "クリニック" : "病院"}）</option><option value="hospital">病院（同じ週に何回でも）</option><option value="clinic">クリニック（同じ週は1回まで）</option></select></label>
       <label class="f full">住所<input class="field" id="aAd" value="${esc(x.address)}" placeholder="移動時間の計算に使います"></label>
       <label class="f">月に何回<input class="field" type="number" step="0.5" min="0.25" max="20" id="aPm" value="${+x.per_month}"></label>
       <label class="f">優先度<select class="field" id="aPr"><option value="1">高</option><option value="2">中</option><option value="3">低</option></select></label>
@@ -614,6 +618,7 @@ function openAccount(a) {
       <button class="btn primary" id="aSave" style="flex:1">保存</button>
     </div>`);
   $("aPr").value = String(x.priority ?? 2);
+  $("aTy").value = x.facility_type ?? "";
   const draw = () => {
     $("ruleList").innerHTML = rules.map((r, i) => `<div class="rule" data-i="${i}">
       <select data-k="weekday">${[1, 2, 3, 4, 5, 6, 0].map((w) => `<option value="${w}" ${+r.weekday === w ? "selected" : ""}>${WD[w]}曜</option>`).join("")}</select>
@@ -631,7 +636,7 @@ function openAccount(a) {
     const acc = {
       id: a?.id, facility: $("aF").value.trim(), dept: $("aD").value.trim(), doctor: $("aDr").value.trim(), address: $("aAd").value.trim(),
       per_month: +$("aPm").value || 2, priority: +$("aPr").value, duration_min: +$("aDu").value || 15, appt_required: $("aAp").checked,
-      note: $("aN").value.trim(), active: $("aAc").checked, extra: a?.extra ?? {},
+      note: $("aN").value.trim(), active: $("aAc").checked, extra: a?.extra ?? {}, facility_type: $("aTy").value || null,
       rules: rules.map((r) => ({ weekday: +r.weekday, start: r.start, end: r.end, weeks: r.weeks?.trim() || null, kind: r.kind })),
     };
     if (!acc.facility) throw new Error("施設名を入れてください");

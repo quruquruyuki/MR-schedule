@@ -293,8 +293,11 @@ function firstFree(start: number, len: number, blocks: Block[]) {
   return s;
 }
 const prioW = (p: number) => (p === 1 ? 1.6 : p === 3 ? 0.6 : 1);
-
+// 病院かクリニックか（手で決めていなければ施設名から）。クリニックは同じ週に同じ施設へ1回まで
+const normFac = (f: string) => String(f ?? "").replace(/\s|　/g, "");
 // deno-lint-ignore no-explicit-any
+const isClinic = (a: any) => a.facility_type ? a.facility_type === "clinic" : !/病院|医療センター/.test(a.facility ?? "");
+
 async function buildWeek(weekStart: string) {
   const to = addDays(weekStart, 6);
   const [s, cal, hol, rem] = await Promise.all([
@@ -342,6 +345,10 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
   const weekCount: Record<string, number> = {};
   for (const it of kind === "real" ? items : realPlan) if (it.status !== "skip") weekCount[it.account_id] = (weekCount[it.account_id] ?? 0) + 1;
   const perWeekMax = (a: Item) => Math.max(1, Math.round((+a.per_month || 1) / 4.3));
+  // この週にもう行くことになっているクリニック（施設単位）
+  const clinicWeek = new Set<string>();
+  for (const it of kind === "real" ? items : realPlan) { const a = byId.get(it.account_id); if (a && it.status !== "skip" && isClinic(a)) clinicWeek.add(normFac(a.facility)); }
+  const blockedClinic = (a: Item) => isClinic(a) && clinicWeek.has(normFac(a.facility));
   const notes: string[] = [];
 
   for (let i = 0; i < 7; i++) {
@@ -367,7 +374,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
       while (items.filter((x) => x.date === d).length < max) {
         let best: Item | null = null;
         for (const a of accs) {
-          if (used.has(a.id) || (weekCount[a.id] ?? 0) >= perWeekMax(a)) continue;
+          if (used.has(a.id) || (weekCount[a.id] ?? 0) >= perWeekMax(a) || blockedClinic(a)) continue;
           const interval = 30 / Math.max(0.25, +a.per_month || 1);
           const since = last[a.id] ? daysBetween(last[a.id], d) : interval * 1.5;
           const due = since / interval;
@@ -400,6 +407,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
         const a = best.a;
         items.push({ date: d, start: best.st, end: best.st + best.dur, account_id: a.id, facility: a.facility, dept: a.dept, doctor: a.doctor, travel_min: best.go, status: "plan", source: "auto", appt: !!a.appt_required });
         used.add(a.id); weekCount[a.id] = (weekCount[a.id] ?? 0) + 1;
+        if (isClinic(a)) clinicWeek.add(normFac(a.facility));
         t = best.st + best.dur + (+pl.buffer_min || 5); loc = a;
       }
     } else {
@@ -416,7 +424,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
         }).sort((x, y) => y.score - x.score);
       for (const { a } of cands) {
         if (day.length >= target) break;
-        if ((weekCount[a.id] ?? 0) >= perWeekMax(a) + 1) continue;
+        if ((weekCount[a.id] ?? 0) >= perWeekMax(a) + 1 || blockedClinic(a)) continue;
         const dur = +a.duration_min || 15;
         for (const w of windowsFor(a, d, work)) {
           let st = firstFree(Math.max(w.s, work.s), dur, busy());
@@ -424,6 +432,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
           if (st + dur <= w.e && st + dur <= work.e) {
             day.push({ date: d, start: st, end: st + dur, account_id: a.id, facility: a.facility, dept: a.dept, doctor: a.doctor, status: "plan", source: "auto" });
             used.add(a.id); weekCount[a.id] = (weekCount[a.id] ?? 0) + 1;
+            if (isClinic(a)) clinicWeek.add(normFac(a.facility));
             break;
           }
         }
@@ -469,6 +478,7 @@ const ACCOUNT_SCHEMA = {
           dept: { type: "string", description: "診療科。なければ空" },
           doctor: { type: "string", description: "先生の名前。なければ空" },
           address: { type: "string", description: "住所。なければ空" },
+          facility_type: { type: "string", enum: ["hospital", "clinic", ""], description: "病院かクリニック（診療所・医院）か。施設名や表からはっきりわかるときだけ。わからなければ空" },
           per_month: { type: "number", description: "月に何回訪問したいか。書かれていなければ null" },
           priority: { type: "integer", description: "1=高 2=中 3=低。書かれていなければ null" },
           duration_min: { type: "integer", description: "1回の面会にかかる分。書かれていなければ null" },
@@ -539,6 +549,7 @@ async function saveAccount(a: any) {
     facility: String(a.facility ?? "").trim(), dept: a.dept || null, doctor: a.doctor || null, address: a.address || null,
     per_month: a.per_month ?? 2, priority: a.priority ?? 2, duration_min: a.duration_min ?? 15, appt_required: !!a.appt_required,
     note: a.note || null, active: a.active !== false, extra: a.extra ?? {}, updated_at: new Date().toISOString(),
+    facility_type: a.facility_type === "hospital" || a.facility_type === "clinic" ? a.facility_type : null,
   };
   if (!row.facility) throw new HttpError(400, "施設名がありません");
   let id = a.id;
@@ -632,7 +643,7 @@ Deno.serve(async (req) => {
           // 書かれていない項目は今の値を残す
           if (id) {
             const cur = must(await sb.from("mk_accounts").select("*").eq("id", id).single()) as Item;
-            for (const k of ["per_month", "priority", "duration_min", "appt_required", "address", "note"]) if (a[k] == null || a[k] === "") a[k] = cur[k];
+            for (const k of ["per_month", "priority", "duration_min", "appt_required", "address", "note", "facility_type"]) if (a[k] == null || a[k] === "") a[k] = cur[k];
             if (!a.rules?.length && !b.replace_empty_rules) delete a.rules;
           }
           await saveAccount({ ...a, id }); if (id) updated++; else added++;
