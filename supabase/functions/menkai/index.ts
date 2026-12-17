@@ -569,7 +569,7 @@ async function saveAccount(a: any) {
   const row: Item = {
     facility: String(a.facility ?? "").trim(), dept: a.dept || null, doctor: a.doctor || null, address: a.address || null,
     per_month: a.per_month ?? 2, priority: a.priority ?? 2, duration_min: a.duration_min ?? 15, appt_required: !!a.appt_required,
-    note: a.note || null, active: a.active !== false, extra: { ...(a.extra ?? {}), ...(a.code ? { code: String(a.code) } : {}) }, updated_at: new Date().toISOString(),
+    note: a.note || null, active: a.active !== false, extra: { ...(a.extra ?? {}), ...(a.code ? { code: String(a.code) } : {}), ...(a.notion_id ? { notion_page_id: String(a.notion_id) } : {}) }, updated_at: new Date().toISOString(),
     facility_type: a.facility_type === "hospital" || a.facility_type === "clinic" ? a.facility_type : null,
   };
   if (!row.facility) throw new HttpError(400, "施設名がありません");
@@ -641,7 +641,7 @@ async function notionImport(url: string) {
       facility_type: typ === "病院" ? "hospital" : typ === "クリニック" ? "clinic" : "",
       per_month: typeof pm === "number" ? pm : null, priority: pr === "高" ? 1 : pr === "中" ? 2 : pr === "低" ? 3 : null,
       appt_required: P["アポ必要"]?.type === "checkbox" ? P["アポ必要"].checkbox : null,
-      note: txt(P["その他"]).trim(), code: txt(P["コード"]).trim(), active: ng ? false : true, rules,
+      note: txt(P["その他"]).trim(), code: txt(P["コード"]).trim(), active: ng ? false : true, rules, notion_id: pg.id,
       unclear: !ng && !rules.length ? "曜日・時間が入っていないので、面会不可として扱います" : "",
     };
   }).filter((a) => a.facility);
@@ -649,6 +649,61 @@ async function notionImport(url: string) {
   const cur = (await settings()).notion ?? {};
   must(await sb.from("mk_settings").upsert({ key: "notion", value: { ...cur, db_url: url }, updated_at: new Date().toISOString() }));
   return { accounts };
+}
+
+// ───────────── Notionのデータベースへ書き出す（アプリの得意先 → Notion）─────────────
+// 同じ得意先は前に書き出したページを上書きする（ページIDを得意先に覚えておく）。×（会えない時間）はNotionに列がないので書き出さない
+async function notionExport(offset: number, limit: number) {
+  const key = env("NOTION_API_KEY", "NOTION_KEY", "NOTION_TOKEN");
+  if (!key) throw new HttpError(500, "NOTION_API_KEY が設定されていません");
+  const url = (await settings()).notion?.db_url ?? "";
+  const dbId = (String(url).replace(/-/g, "").match(/[0-9a-f]{32}/i) || [])[0];
+  if (!dbId) throw new HttpError(400, "先に「Notionから読み込む」を一度押して、データベースのURLを覚えさせてください");
+  const accs = must(await sb.from("mk_accounts").select("*").order("facility").order("id")) as Item[];
+  const rules = must(await sb.from("mk_rules").select("*")) as Item[];
+  const part = accs.slice(offset, offset + limit);
+  const H = { Authorization: `Bearer ${key}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
+  const rt = (v: unknown) => ({ rich_text: v ? [{ type: "text", text: { content: String(v).slice(0, 1900) } }] : [] });
+  const lab = (m: number) => `${Math.floor(m / 60)}:${pad(m % 60)}`;
+  const WDN = ["日", "月", "火", "水", "木", "金", "土"];
+  let created = 0, updated = 0; const errors: string[] = [];
+  for (const a of part) {
+    const ok = rules.filter((r) => r.account_id === a.id && r.kind === "ok");
+    const days = [...new Set(ok.map((r) => r.weekday as number))].sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7));
+    const times = new Set<number>();
+    for (const r of ok) {
+      if (r.start_min <= 9 * 60 && r.end_min >= 19 * 60) continue; // 一日中なら時間は空（曜日だけ）
+      for (let t = r.start_min; t < r.end_min; t += 30) times.add(t);
+    }
+    const props: Item = {
+      "名前": { title: [{ type: "text", text: { content: a.facility } }] },
+      "コード": rt(a.extra?.code), "診療科": rt(a.dept), "医師名": rt(a.doctor), "住所": rt(a.address), "その他": rt(a.note),
+      "種別": { select: a.facility_type === "hospital" ? { name: "病院" } : a.facility_type === "clinic" ? { name: "クリニック" } : null },
+      "曜日": { multi_select: days.map((d) => ({ name: WDN[d] })) },
+      "時間": { multi_select: [...times].sort((x, y) => x - y).map((t) => ({ name: lab(t) })) },
+      "面会不可": { checkbox: a.active === false },
+      "月に何回": { number: a.per_month ?? null },
+      "優先度": { select: a.priority === 1 ? { name: "高" } : a.priority === 3 ? { name: "低" } : { name: "中" } },
+      "アポ必要": { checkbox: !!a.appt_required },
+    };
+    try {
+      let pageId = a.extra?.notion_page_id as string | undefined;
+      let r: Response | null = null;
+      if (pageId) {
+        r = await fetch(`https://api.notion.com/v1/pages/${pageId}`, { method: "PATCH", headers: H, body: JSON.stringify({ properties: props, archived: false }) });
+        if (r.ok) updated++; else { await r.text(); pageId = undefined; }
+      }
+      if (!pageId) {
+        r = await fetch("https://api.notion.com/v1/pages", { method: "POST", headers: H, body: JSON.stringify({ parent: { database_id: dbId }, properties: props }) });
+        if (r.status === 404) throw new HttpError(404, "Notionのデータベースが見つかりません。連携のアクセスに「担当施設」が入っているか確かめてください");
+        if (!r.ok) { errors.push(`${a.facility}: ${(await r.text()).slice(0, 120)}`); continue; }
+        const j = await r.json(); created++;
+        must(await sb.from("mk_accounts").update({ extra: { ...(a.extra ?? {}), notion_page_id: j.id } }).eq("id", a.id));
+      }
+    } catch (e) { if (e instanceof HttpError) throw e; errors.push(`${a.facility}: ${e}`); }
+    await new Promise((res) => setTimeout(res, 350)); // Notionの回数制限（1秒に3回まで）
+  }
+  return { total: accs.length, next: offset + part.length, created, updated, errors };
 }
 
 // ───────────── 入口 ─────────────
@@ -712,6 +767,7 @@ Deno.serve(async (req) => {
         return json(r);
       }
       case "notion_import": return json(await notionImport(b.url));
+      case "notion_export": return json(await notionExport(+b.offset || 0, Math.min(30, +b.limit || 20)));
       case "import_apply": {
         const all = must(await sb.from("mk_accounts").select("id,facility,dept,doctor")) as Item[];
         const map = new Map(all.map((a) => [keyOf(a), a.id]));

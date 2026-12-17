@@ -227,6 +227,15 @@
       <button class="btn primary" id="nImp" style="margin-top:10px">Notionから読み込む</button>
       <div class="muted" id="nStat"></div>
     </div>
+    <div class="card">
+      <h3>書き出す</h3>
+      <p class="muted" style="margin:0 0 8px">アプリに入っている得意先と面会ルールを書き出します。Notionへは、前に書き出したものは上書き、新しいものは追加します（×の「会えない時間」はNotionに列がないので書き出しません）。</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="expAccXlsx">Excelに書き出す</button>
+        <button class="btn" id="expAccNotion">Notionに書き出す</button>
+      </div>
+      <div class="muted" id="expStat" style="margin-top:6px"></div>
+    </div>
     <div id="impPreview"></div>
   </section>
 
@@ -292,7 +301,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-9";
+const APP_VERSION = "2026.12.17-10";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -854,6 +863,50 @@ $("nImp").onclick = () => busy($("nImp"), "読み込み中…", async () => {
   $("nStat").textContent = `${d.accounts.length} 件を読み込みました。内容を確かめて「反映する」を押してください。`;
   showPreview(d.accounts, { title: "Notionから読み込んだ内容", from: "excel", src: "Notion" });
   $("impPreview").scrollIntoView({ behavior: "smooth" });
+});
+
+// 得意先をExcelに書き出す（取り込んだExcelと同じ○の形。そのまま取り込み直せる）
+$("expAccXlsx").onclick = () => {
+  const accs = [...S.accounts].sort((a, b) => (a.facility ?? "").localeCompare(b.facility ?? "", "ja"));
+  const lab = (m) => `${Math.floor(m / 60)}:${pad(m % 60)}`;
+  const slots = (a) => {
+    const t = new Set(); const d = new Set();
+    for (const r of (a.rules ?? []).filter((r) => r.kind === "ok")) {
+      d.add(r.weekday);
+      if (r.start_min <= 540 && r.end_min >= 1140) continue;
+      for (let m = r.start_min; m < r.end_min; m += 30) t.add(m);
+    }
+    return { t, d };
+  };
+  const allT = [...new Set(accs.flatMap((a) => [...slots(a).t]))].sort((x, y) => x - y);
+  const days = [1, 2, 3, 4, 5];
+  const head = ["コード", "施設名", "面会不可", ...allT.map(lab), ...days.map((d) => WD[d]), "その他", "医師名", "診療科", "種別", "月に何回", "優先度", "アポ必要", "住所", "会えない時間"];
+  const rows = [head];
+  for (const a of accs) {
+    const { t, d } = slots(a);
+    const ng = (a.rules ?? []).filter((r) => r.kind === "ng");
+    rows.push([a.extra?.code ?? "", a.facility ?? "", a.active === false ? "○" : "", ...allT.map((m) => (t.has(m) ? "○" : "")), ...days.map((x) => (d.has(x) ? "○" : "")),
+      a.note ?? "", a.doctor ?? "", a.dept ?? "", a.facility_type === "hospital" ? "病院" : a.facility_type === "clinic" ? "クリニック" : "",
+      a.per_month ?? "", a.priority === 1 ? "高" : a.priority === 3 ? "低" : "中", a.appt_required ? "○" : "", a.address ?? "", ng.length ? ruleText(ng) : ""]);
+  }
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"] = [{ wch: 11 }, { wch: 30 }, { wch: 5 }, ...allT.map(() => ({ wch: 5 })), ...days.map(() => ({ wch: 3 })), { wch: 40 }, { wch: 12 }, { wch: 10 }, { wch: 8 }, { wch: 5 }, { wch: 5 }, { wch: 5 }, { wch: 30 }, { wch: 20 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "得意先");
+  XLSX.writeFile(wb, `得意先_${todayYmd()}.xlsx`);
+  toast(`${accs.length} 件をExcelに書き出しました`);
+};
+// 得意先をNotionに書き出す（20件ずつ）
+$("expAccNotion").onclick = () => busy($("expAccNotion"), "書き出し中…", async () => {
+  if (!confirm(`${S.accounts.length} 件をNotionのデータベースに書き出します。前に書き出したページは上書きされます。よろしいですか？`)) return;
+  let off = 0, c = 0, u = 0; const errs = [];
+  for (let i = 0; i < 50; i++) {
+    const d = await api({ action: "notion_export", offset: off, limit: 20 });
+    c += d.created; u += d.updated; errs.push(...d.errors); off = d.next;
+    $("expStat").textContent = `${Math.min(off, d.total)} / ${d.total} 件…`;
+    if (off >= d.total) break;
+  }
+  $("expStat").textContent = `Notionに書き出しました：追加 ${c}・上書き ${u} 件${errs.length ? `・失敗 ${errs.length} 件（${errs.slice(0, 3).join(" / ")}）` : ""}`;
+  await loadBase();
 });
 
 // 読み取り結果の確認（Excel・文章 共通）
