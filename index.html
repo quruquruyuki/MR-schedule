@@ -207,7 +207,7 @@
 
   <!-- 取り込み -->
   <section id="pImp" class="wrap hidden">
-    <div class="top"><div class="brand">Excelの取り込み</div></div>
+    <div class="top"><div class="brand">取り込み</div></div>
     <div class="card">
       <h3>1. ファイルを選ぶ</h3>
       <p class="muted" style="margin:0 0 8px">得意先と面会ルールのExcel（.xlsx / .xls / .csv）。列の並びや書き方はそのままで大丈夫です。AIが列の意味と面会ルールを読み取ります。</p>
@@ -219,6 +219,13 @@
       <button class="btn primary" id="impParse" style="margin-top:10px" disabled>2. AIで読み取る</button>
       <div class="progress hidden" id="impProg"><i></i></div>
       <div class="muted" id="impStat"></div>
+    </div>
+    <div class="card">
+      <h3>Notionから取り込む</h3>
+      <p class="muted" style="margin:0 0 8px">Notionのデータベース（名前・曜日・時間・面会不可などの列）から読み込みます。AIは使わないので料金はかかりません。</p>
+      <label class="f full">データベースのURL<input class="field" id="nUrl" placeholder="https://www.notion.so/..."></label>
+      <button class="btn primary" id="nImp" style="margin-top:10px">Notionから読み込む</button>
+      <div class="muted" id="nStat"></div>
     </div>
     <div id="impPreview"></div>
   </section>
@@ -285,7 +292,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-8";
+const APP_VERSION = "2026.12.17-9";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -839,6 +846,16 @@ $("impParse").onclick = () => busy($("impParse"), "読み取り中…", async ()
   showPreview(out, { title: "読み取った内容", from: "excel" });
 });
 
+// Notionのデータベースから取り込む
+const DEFAULT_NOTION_DB = "https://www.notion.so/4398579024068035824efb50ddb546cd";
+$("nImp").onclick = () => busy($("nImp"), "読み込み中…", async () => {
+  const url = $("nUrl").value.trim() || DEFAULT_NOTION_DB;
+  const d = await api({ action: "notion_import", url });
+  $("nStat").textContent = `${d.accounts.length} 件を読み込みました。内容を確かめて「反映する」を押してください。`;
+  showPreview(d.accounts, { title: "Notionから読み込んだ内容", from: "excel", src: "Notion" });
+  $("impPreview").scrollIntoView({ behavior: "smooth" });
+});
+
 // 読み取り結果の確認（Excel・文章 共通）
 const keyOf = (a) => [a.facility, a.dept, a.doctor].map((x) => String(x ?? "").replace(/\s|　/g, "").toLowerCase()).join("|");
 function rulesSig(rules) { return (rules ?? []).map((r) => `${r.weekday}${r.kind}${typeof r.start === "number" ? hhmm(r.start) : r.start ?? hhmm(r.start_min)}${typeof r.end === "number" ? hhmm(r.end) : r.end ?? hhmm(r.end_min)}${r.weeks ?? ""}`).sort().join(","); }
@@ -865,7 +882,7 @@ function showPreview(list, opt) {
       ${r.a.unclear ? `<div class="unclear">⚠ ${esc(r.a.unclear)}</div>` : ""}
       ${r.a.row ? `<div class="muted">元の行：${r.a.row}</div>` : ""}
     </div></label>`).join("")}
-    ${missing.length ? `<div class="card"><h3>Excelにない得意先（${missing.length} 件）</h3><p class="muted" style="margin:-4px 0 8px">消したいものだけチェックしてください。チェックしなければそのまま残ります。</p>
+    ${missing.length ? `<div class="card"><h3>${opt.src ?? "Excel"}にない得意先（${missing.length} 件）</h3><p class="muted" style="margin:-4px 0 8px">消したいものだけチェックしてください。チェックしなければそのまま残ります。</p>
       ${missing.map((a) => `<label class="chk"><input type="checkbox" data-del="${a.id}">${esc(nameOf(a))}</label>`).join("")}</div>` : ""}
     <button class="btn primary wide" id="pvApply">反映する</button>`;
   const root = box ?? (sheet(html), $("sheetBody"));
@@ -875,7 +892,7 @@ function showPreview(list, opt) {
     const pick = rows.filter((r) => r.on).map((r) => ({ ...r.a, id: r.ex?.id }));
     const del = [...root.querySelectorAll("input[data-del]:checked")].map((el) => el.dataset.del);
     if (!pick.length && !del.length) throw new Error("反映するものが選ばれていません");
-    const d = await api({ action: "import_apply", accounts: pick, delete_ids: del });
+    const d = await api({ action: "import_apply", accounts: pick, delete_ids: del, replace_empty_rules: opt.src === "Notion" });
     await loadBase();
     if (box) { box.innerHTML = ""; $("impStat").textContent = ""; $("impProg").classList.add("hidden"); $("impFile").value = ""; $("impHead").textContent = ""; $("impParse").disabled = true; }
     else { closeSheet(); $("nlText").value = ""; renderAccounts(); }
@@ -887,6 +904,7 @@ function showPreview(list, opt) {
 function renderSettings() {
   const s = S.settings;
   $("sOfficeName").value = s.office?.name ?? "";
+  if (!$("nUrl").value) $("nUrl").value = s.notion?.db_url ?? DEFAULT_NOTION_DB;
   $("sOfficeAddr").value = s.office?.address ?? "";
   $("sOfficeGeo").textContent = s.office?.address ? (s.office?.lat ? `位置：${s.office.geo_note ?? "取得済み"}` : "住所から位置を取れていません") : "";
   $("sWorkS").value = s.work?.start ?? "09:00"; $("sWorkE").value = s.work?.end ?? "19:00";

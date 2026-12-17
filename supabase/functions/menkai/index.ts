@@ -594,6 +594,63 @@ async function geoFields(address: string | null) {
   return g ? { lat: g.lat, lng: g.lng, geo_note: g.title } : { lat: null, lng: null, geo_note: "住所から位置を取れませんでした" };
 }
 
+// ───────────── Notionのデータベースから取り込む（AIは使わない）─────────────
+// 列：名前(施設名) コード 種別(病院/クリニック) 診療科 医師名 曜日(複数) 時間(複数・その時刻から30分) 面会不可 月に何回 優先度(高/中/低) アポ必要 住所 その他
+async function notionImport(url: string) {
+  const key = env("NOTION_API_KEY", "NOTION_KEY", "NOTION_TOKEN");
+  if (!key) throw new HttpError(500, "NOTION_API_KEY が設定されていません");
+  const id = (String(url).replace(/-/g, "").match(/[0-9a-f]{32}/i) || [])[0];
+  if (!id) throw new HttpError(400, "NotionのデータベースのURLを入れてください");
+  // deno-lint-ignore no-explicit-any
+  const pages: any[] = []; let cursor: string | undefined;
+  for (let i = 0; i < 20; i++) {
+    const r = await fetch(`https://api.notion.com/v1/databases/${id}/query`, {
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" },
+      body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }),
+    });
+    if (r.status === 404) throw new HttpError(404, "Notionのデータベースが見つかりません。データベースのページ（またはTsumura wikiなどの親ページ）の「…」→「コネクト」から、日記・Notion Quickと同じインテグレーションを追加してください");
+    if (!r.ok) throw new HttpError(502, `Notionのエラー (${r.status}): ${(await r.text()).slice(0, 200)}`);
+    const j = await r.json(); pages.push(...j.results); if (!j.has_more) break; cursor = j.next_cursor;
+  }
+  // deno-lint-ignore no-explicit-any
+  const txt = (p: any) => !p ? "" : p.type === "title" ? p.title.map((t: any) => t.plain_text).join("") : p.type === "rich_text" ? p.rich_text.map((t: any) => t.plain_text).join("")
+    : p.type === "select" ? p.select?.name ?? "" : p.type === "number" ? (p.number ?? "") + "" : "";
+  // deno-lint-ignore no-explicit-any
+  const multi = (p: any): string[] => p?.type === "multi_select" ? p.multi_select.map((o: any) => o.name) : p?.type === "select" && p.select ? [p.select.name] : txt(p).split(/[,、・\s]+/).filter(Boolean);
+  const WDJ: Record<string, number> = { 日: 0, 月: 1, 火: 2, 水: 3, 木: 4, 金: 5, 土: 6 };
+  const accounts = pages.map((pg, i) => {
+    const P = pg.properties ?? {};
+    // deno-lint-ignore no-explicit-any
+    const titleProp = Object.values(P).find((x: any) => x.type === "title");
+    const facility = txt(titleProp).trim();
+    const days = multi(P["曜日"]).map((d) => WDJ[d.trim().slice(0, 1)]).filter((x) => x != null);
+    const times = multi(P["時間"]).map((t) => hm(t)).filter((x) => x > 0);
+    const ng = P["面会不可"]?.checkbox === true;
+    const ds = days.length ? days : [1, 2, 3, 4, 5];
+    // deno-lint-ignore no-explicit-any
+    const rules: any[] = [];
+    if (!ng && (days.length || times.length)) for (const d of ds) {
+      if (times.length) for (const t of times) rules.push({ weekday: d, start: hhmm(t), end: hhmm(t + 30), kind: "ok" });
+      else rules.push({ weekday: d, start: "09:00", end: "19:00", kind: "ok" });
+    }
+    const typ = txt(P["種別"]);
+    const pr = txt(P["優先度"]);
+    const pm = P["月に何回"]?.number;
+    return {
+      row: i + 1, op: "upsert", facility, dept: txt(P["診療科"]).trim(), doctor: txt(P["医師名"]).trim(), address: txt(P["住所"]).trim(),
+      facility_type: typ === "病院" ? "hospital" : typ === "クリニック" ? "clinic" : "",
+      per_month: typeof pm === "number" ? pm : null, priority: pr === "高" ? 1 : pr === "中" ? 2 : pr === "低" ? 3 : null,
+      appt_required: P["アポ必要"]?.type === "checkbox" ? P["アポ必要"].checkbox : null,
+      note: txt(P["その他"]).trim(), code: txt(P["コード"]).trim(), active: ng ? false : true, rules,
+      unclear: !ng && !rules.length ? "曜日・時間が入っていないので、面会不可として扱います" : "",
+    };
+  }).filter((a) => a.facility);
+  // 次から同じURLを使う
+  const cur = (await settings()).notion ?? {};
+  must(await sb.from("mk_settings").upsert({ key: "notion", value: { ...cur, db_url: url }, updated_at: new Date().toISOString() }));
+  return { accounts };
+}
+
 // ───────────── 入口 ─────────────
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -654,6 +711,7 @@ Deno.serve(async (req) => {
         const r = await parseRows({ rows: b.rows, headers: b.headers, text: b.text, existing });
         return json(r);
       }
+      case "notion_import": return json(await notionImport(b.url));
       case "import_apply": {
         const all = must(await sb.from("mk_accounts").select("id,facility,dept,doctor")) as Item[];
         const map = new Map(all.map((a) => [keyOf(a), a.id]));
