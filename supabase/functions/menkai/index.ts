@@ -398,8 +398,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
               st = st2; break;
             }
             if (st + dur > w.e) continue;
-            const back = travelMin(a, office, tr);
-            if (st + dur + back > work.e) continue;
+            // 最後の得意先からは直帰するので、営業所に戻る時間は見ない（面会が勤務の終わりまでに終われば良い）
             // 待ち時間は減点（目安を超えた分は重く）。午前に会える先がなければ午後の先を選ぶ
             const idle = Math.max(0, st - (t + go));
             const wm = +pl.wait_max || 30;
