@@ -285,7 +285,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-6";
+const APP_VERSION = "2026.12.17-7";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -550,17 +550,84 @@ function openAddVisit(d) {
   $("avQ").oninput = draw; draw();
 }
 
-// 提出用をExcelで書き出す
-function exportReport() {
-  const p = S.week.report; if (!p) return;
-  const rows = [["日付", "曜日", "開始", "終了", "施設名", "診療科", "医師名", "備考"]];
-  for (const it of p.items.filter((x) => x.status !== "skip")) {
-    rows.push([md(it.date), WD[parseYmd(it.date).getDay()], hhmm(it.start), hhmm(it.end), it.facility ?? "", it.dept ?? "", it.doctor ?? "", it.appt ? "アポ" : ""]);
+// 提出用をExcelで書き出す（会社の「週間行動予定表」と同じ並び：B日付 C曜日 D直出・出社/有休 E代理店 F時間 G訪問先・講演会など H目的 I直帰/帰社）
+let excelJsLoading = null;
+function loadExcelJs() {
+  if (window.ExcelJS) return Promise.resolve();
+  return excelJsLoading ??= new Promise((ok, ng) => {
+    const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+    sc.onload = ok; sc.onerror = () => { excelJsLoading = null; ng(new Error("Excelを作る部品を読み込めませんでした")); }; document.head.appendChild(sc);
+  });
+}
+async function exportReport() {
+  const W = S.week; const p = W.report; if (!p) return;
+  try { await loadExcelJs(); } catch (e) { toast(e.message); return; }
+  const skipCal = S.settings.calendars?.skip_report ?? [];
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet("週間行動予定");
+  ws.columns = [{ width: 2 }, { width: 13 }, { width: 6 }, { width: 10 }, { width: 10 }, { width: 8 }, { width: 34 }, { width: 18 }, { width: 8 }];
+  const FONT = { name: "游ゴシック", size: 11 };
+  const thin = { style: "thin", color: { argb: "FF000000" } };
+  const box = { top: thin, left: thin, bottom: thin, right: thin };
+  const green = { type: "pattern", pattern: "solid", fgColor: { argb: "FF375623" } };
+  // 見出し（2行）
+  const fy = (() => { const d = parseYmd(S.weekStart); return d.getMonth() < 3 ? d.getFullYear() - 1 : d.getFullYear(); })();
+  ws.getRow(1).height = 20; ws.getRow(2).height = 20;
+  const head = (addr, v) => { const c = ws.getCell(addr); c.value = v; };
+  ws.mergeCells("B1:B2"); head("B1", `${fy}年度`);
+  ws.mergeCells("C1:C2"); head("C1", "曜日");
+  ws.mergeCells("D1:D2"); head("D1", "直出・出社\n有休");
+  ws.mergeCells("E1:H1"); head("E1", "活動予定");
+  head("E2", "代理店"); head("F2", "時間"); head("G2", "訪問先・講演会など"); head("H2", "目的");
+  ws.mergeCells("I1:I2"); head("I1", "直帰\n帰社");
+  for (const r of [1, 2]) for (const col of "BCDEFGHI") {
+    const c = ws.getCell(col + r);
+    c.fill = green; c.font = { ...FONT, bold: true, color: { argb: "FFFFFFFF" } }; c.border = box;
+    c.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
   }
-  const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws["!cols"] = [{ wch: 7 }, { wch: 5 }, { wch: 7 }, { wch: 7 }, { wch: 28 }, { wch: 14 }, { wch: 14 }, { wch: 10 }];
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "訪問計画");
-  XLSX.writeFile(wb, `訪問計画_${S.weekStart}.xlsx`);
+  // 日ごと（月〜金、1日10行。足りなければ増やす）
+  let r = 3; let n = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(S.weekStart, i); const dt = parseYmd(d); const dow = dt.getDay();
+    if (dow === 0 || dow === 6) continue;
+    const hol = W.holidays?.[d];
+    const lines = [];
+    for (const it of p.items.filter((x) => x.date === d && x.status !== "skip")) {
+      const doc = (it.doctor ?? "").trim();
+      lines.push({ t: Math.floor(it.start / 30) * 30, name: `${it.facility ?? ""}${doc ? "　" + doc + (/先生$/.test(doc) ? "" : "先生") : ""}` });
+      n++;
+    }
+    for (const e of (W.events ?? []).filter((e) => e.date === d && !skipCal.includes(e.cal))) {
+      lines.push({ t: e.allDay ? -1 : e.start, name: e.title });
+    }
+    if (hol) lines.unshift({ t: -1, name: hol });
+    lines.sort((a, b) => a.t - b.t);
+    const h = Math.max(10, lines.length);
+    const r0 = r, r1 = r + h - 1;
+    for (const col of "BCDEI") ws.mergeCells(`${col}${r0}:${col}${r1}`);
+    const cB = ws.getCell(`B${r0}`); cB.value = new Date(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate())); cB.numFmt = "m\"月\"d\"日\"";
+    ws.getCell(`C${r0}`).value = WD[dow];
+    if (hol) ws.getCell(`D${r0}`).value = "祝日";
+    lines.forEach((ln, k) => {
+      const row = r0 + k;
+      if (ln.t >= 0) { const c = ws.getCell(`F${row}`); c.value = ln.t / 1440; c.numFmt = "h:mm"; }
+      ws.getCell(`G${row}`).value = ln.name;
+    });
+    for (let row = r0; row <= r1; row++) {
+      ws.getRow(row).height = 19;
+      for (const col of "BCDEFGHI") {
+        const c = ws.getCell(col + row);
+        c.font = FONT; c.border = box;
+        c.alignment = { vertical: "middle", horizontal: col === "F" ? "right" : (col === "G" || col === "H" || col === "D" || col === "E" || col === "I") ? "left" : "center" };
+      }
+    }
+    r = r1 + 1;
+  }
+  ws.views = [{ state: "frozen", ySplit: 2 }];
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `週間行動予定_${S.weekStart}.xlsx`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`${n} 件を週間行動予定の形で書き出しました`);
 }
 
 // Veevaの「My Schedule」へ入れる用（Power Automate Desktop が読む）。時刻は30分単位、先生がいなければ「その他医師」
