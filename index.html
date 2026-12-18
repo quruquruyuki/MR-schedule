@@ -330,7 +330,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.18-3";
+const APP_VERSION = "2026.12.18-4";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -575,7 +575,8 @@ function openVisit(i) {
   };
 }
 function openAddVisit(d) {
-  const list = S.accounts.filter((a) => a.active);
+  // 手で追加するときは、面会不可・月0回の先も選べる（面会不可は下に並べる）
+  const list = [...S.accounts].sort((x, y) => (x.active === false) - (y.active === false));
   sheet(`<div class="sheet-h"><h2>${md(d)}（${WD[parseYmd(d).getDay()]}）に追加</h2><button class="btn small" data-close>閉じる</button></div>
     <input class="field" id="avQ" placeholder="施設名・先生で探す" style="margin-bottom:8px">
     <div class="grid" style="margin-bottom:8px"><label class="f">開始<input class="field" type="time" id="avS" value="13:00"></label><label class="f">長さ（分）<input class="field" type="number" id="avL" value="15" min="5" max="180"></label></div>
@@ -583,9 +584,10 @@ function openAddVisit(d) {
   const draw = () => {
     const q = $("avQ").value.trim().toLowerCase();
     const hit = list.filter((a) => !q || nameOf(a).toLowerCase().includes(q)).slice(0, 60);
-    $("avList").innerHTML = hit.map((a) => `<div class="acc" data-id="${a.id}"><div class="n">${esc(nameOf(a))}</div><div class="r">${esc(ruleText(a.rules, parseYmd(d).getDay()))}</div></div>`).join("") || `<div class="empty">見つかりません</div>`;
+    $("avList").innerHTML = hit.map((a) => `<div class="acc ${a.active === false ? "inactive" : ""}" data-id="${a.id}"><div class="n">${esc(nameOf(a))}${a.active === false ? `<span class="badge">面会不可</span>` : ""}</div><div class="r">${esc(ruleText(a.rules, parseYmd(d).getDay()))}</div></div>`).join("") || `<div class="empty">見つかりません</div>`;
     for (const el of $("avList").querySelectorAll(".acc")) el.onclick = () => {
       const a = list.find((x) => x.id === el.dataset.id); const s = toMin($("avS").value) ?? 780; const len = +$("avL").value || a.duration_min || 15;
+      if (a.active === false && !confirm(`「${nameOf(a)}」は面会不可にしています。それでも追加しますか？`)) return;
       if (isClinic(a) && items().some((it) => it.status !== "skip" && normFac(it.facility) === normFac(a.facility)) && !confirm(`「${a.facility}」はこの週にもう入っています（クリニックは週1回まで）。それでも追加しますか？`)) return;
       const p = plan() ?? (S.week[S.mode] = { items: [], meta: {} });
       p.items.push({ date: d, start: s, end: s + len, account_id: a.id, facility: a.facility, dept: a.dept, doctor: a.doctor, status: "plan", source: "manual", appt: !!a.appt_required });
