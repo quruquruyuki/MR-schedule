@@ -273,17 +273,20 @@ function windowsFor(acc: any, ymd: string, work: { s: number; e: number }) {
   // deno-lint-ignore no-explicit-any
   const hasOk = (acc.rules ?? []).some((r: any) => r.kind === "ok");
   // deno-lint-ignore no-explicit-any
-  let wins: { s: number; e: number }[] = rules.filter((r: any) => r.kind === "ok").map((r: any) => ({ s: r.start_min, e: r.end_min }));
+  // 30分以内の枠は「その時刻ちょうどに受付へ行く」決まった時刻（12:00の先は12:00に名刺を出す。12:15では会えない）
+  let wins: { s: number; e: number; fixed: boolean }[] = rules.filter((r: any) => r.kind === "ok").map((r: any) => ({ s: r.start_min, e: r.end_min, fixed: r.end_min - r.start_min <= 30 }));
   if (!hasOk) return []; // 「会える」がなければ面会不可
   // ×（会えない時間）を引く
   // deno-lint-ignore no-explicit-any
   for (const ng of rules.filter((r: any) => r.kind === "ng")) {
     wins = wins.flatMap((w) => {
       if (ng.end_min <= w.s || ng.start_min >= w.e) return [w];
-      const res = []; if (ng.start_min > w.s) res.push({ s: w.s, e: ng.start_min }); if (ng.end_min < w.e) res.push({ s: ng.end_min, e: w.e }); return res;
+      if (w.fixed) return ng.start_min <= w.s && ng.end_min > w.s ? [] : [w];
+      const res = []; if (ng.start_min > w.s) res.push({ ...w, s: w.s, e: ng.start_min }); if (ng.end_min < w.e) res.push({ ...w, s: ng.end_min, e: w.e }); return res;
     });
   }
-  return wins.map((w) => ({ s: Math.max(w.s, work.s), e: Math.min(w.e, work.e) })).filter((w) => w.e > w.s);
+  return wins.map((w) => w.fixed ? w : ({ ...w, s: Math.max(w.s, work.s), e: Math.min(w.e, work.e) }))
+    .filter((w) => w.fixed ? w.s >= work.s && w.s < work.e : w.e > w.s);
 }
 function firstFree(start: number, len: number, blocks: Block[]) {
   let s = start;
@@ -392,14 +395,19 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
             // 出発できる時刻（予定の最中は動けない）
             let dep = firstFree(t, 1, blocks);
             let st = Math.max(dep + go, w.s);
-            for (let k = 0; k < 6; k++) {
+            if (w.fixed) {
+              // 決まった時刻ちょうどに着けるときだけ（遅れたら会えない。早く着いたら待つ）
+              st = w.s;
+              for (const b of blocks) if (b.start < st && b.end > dep) dep = Math.max(dep, b.end);
+              if (dep + go > st || firstFree(st, dur, blocks) !== st || st + dur > work.e) continue;
+            } else for (let k = 0; k < 6; k++) {
               const st2 = Math.ceil(firstFree(st, dur, blocks) / 5) * 5; // 5分単位にそろえる
               // 移動中に予定が入っていたら、その後に出発し直す
               const clash = blocks.find((b) => b.start < st2 && b.end > dep);
               if (clash) { dep = clash.end; st = Math.max(dep + go, w.s); continue; }
               st = st2; break;
             }
-            if (st + dur > w.e) continue;
+            if (!w.fixed && st + dur > w.e) continue;
             // 最後の得意先からは直帰するので、営業所に戻る時間は見ない（面会が勤務の終わりまでに終われば良い）
             // 待ち時間は減点（目安を超えた分は重く）。午前に会える先がなければ午後の先を選ぶ
             const idle = Math.max(0, st - (t + go));
@@ -435,7 +443,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
         for (const w of windowsFor(a, d, visitWork)) {
           let st = firstFree(Math.max(w.s, work.s), dur, busy());
           st = Math.ceil(st / 5) * 5;
-          if (st + dur <= w.e && st + dur <= work.e) {
+          if (w.fixed ? st === w.s && st + dur <= work.e : st + dur <= w.e && st + dur <= work.e) {
             day.push({ date: d, start: st, end: st + dur, account_id: a.id, facility: a.facility, dept: a.dept, doctor: a.doctor, status: "plan", source: "auto" });
             used.add(a.id); weekCount[a.id] = (weekCount[a.id] ?? 0) + 1;
             if (isClinic(a)) clinicWeek.add(normFac(a.facility));

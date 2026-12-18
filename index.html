@@ -328,7 +328,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.17-18";
+const APP_VERSION = "2026.12.18-1";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -700,7 +700,7 @@ function ruleText(rules, onlyWd) {
   if (!rs.length) return onlyWd == null ? "面会できる時間なし（予定に入りません）" : "この曜日は面会の時間なし";
   // 同じ時間帯をまとめる
   const g = new Map();
-  for (const r of rs) { const k = `${r.kind}|${hhmm(r.start_min)}-${hhmm(r.end_min)}|${r.weeks ?? ""}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r.weekday); }
+  for (const r of rs) { const k = `${r.kind}|${r.kind === "ok" && r.end_min - r.start_min <= 30 ? hhmm(r.start_min) + "ちょうど" : hhmm(r.start_min) + "-" + hhmm(r.end_min)}|${r.weeks ?? ""}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r.weekday); }
   return [...g.entries()].map(([k, wds]) => {
     const [kind, time, weeks] = k.split("|");
     const days = [...new Set(wds)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((w) => WD[w]).join("・");
@@ -774,7 +774,7 @@ function openAccount(a) {
     </div>
     ${x.geo_note ? `<div class="muted" style="margin-top:6px">位置：${esc(x.geo_note)}</div>` : ""}</div>
     <div class="card"><h3>面会できる時間</h3>
-      <p class="muted" style="margin:-4px 0 8px">「会える」が1つもなければ面会不可として、予定には入れません。</p>
+      <p class="muted" style="margin:-4px 0 8px">「会える」が1つもなければ面会不可として、予定には入れません。30分以内の時間帯は「始まりの時刻ちょうどに受付」として扱います（12:00〜12:30なら12:00に着く）。</p>
       <div id="ruleList"></div>
       <button class="btn small" id="ruleAdd">＋ 時間帯を追加</button>
     </div>
