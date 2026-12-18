@@ -667,7 +667,7 @@ async function notionImport(url: string) {
       per_month: typeof pm === "number" ? pm : null, priority: pr === "高" ? 1 : pr === "中" ? 2 : pr === "低" ? 3 : null,
       appt_required: P["アポ必要"]?.type === "checkbox" ? P["アポ必要"].checkbox : null,
       note: txt(P["その他"]).trim(), code: txt(P["コード"]).trim(), active: ng ? false : true, rules, notion_id: pg.id,
-      extra: txt(P["アポの取り方"]).trim() ? { appt_method: txt(P["アポの取り方"]).trim() } : {},
+      extra: { ...(txt(P["アポの取り方"]).trim() ? { appt_method: txt(P["アポの取り方"]).trim() } : {}), ...(txt(P["目的"]).trim() ? { purpose: txt(P["目的"]).trim() } : {}) },
       unclear: !ng && !rules.length ? "曜日・時間が入っていないので、面会不可として扱います" : "",
     };
   }).filter((a) => a.facility);
@@ -712,6 +712,7 @@ async function notionExport(offset: number, limit: number) {
       "優先度": { select: a.priority === 1 ? { name: "高" } : a.priority === 3 ? { name: "低" } : { name: "中" } },
       "アポ必要": { checkbox: !!a.appt_required },
       "アポの取り方": rt(a.extra?.appt_method),
+      "目的": rt(a.extra?.purpose),
     };
     try {
       let pageId = a.extra?.notion_page_id as string | undefined;

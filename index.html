@@ -339,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.18-8";
+const APP_VERSION = "2026.12.18-9";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -1041,7 +1041,7 @@ function diffFields(a, ex) {
   if (a.appt_required != null && !!a.appt_required !== !!ex.appt_required) out.push("アポ");
   if (a.active != null && (a.active !== false) !== (ex.active !== false)) out.push("面会不可");
   cmp("種別", a.facility_type, ex.facility_type); cmp("その他", a.note, ex.note);
-  cmp("コード", a.code, ex.extra?.code); cmp("アポの取り方", a.extra?.appt_method, ex.extra?.appt_method);
+  cmp("コード", a.code, ex.extra?.code); cmp("アポの取り方", a.extra?.appt_method, ex.extra?.appt_method); cmp("目的", a.extra?.purpose, ex.extra?.purpose);
   if (rulesSig(a.rules) !== rulesSig(ex.rules) && (a.rules?.length || opt_replaceEmpty)) out.push("面会時間");
   return out;
 }
