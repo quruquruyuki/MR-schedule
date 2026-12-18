@@ -356,7 +356,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
   const clinicWeek = new Set<string>();
   for (const it of kind === "real" ? items : realPlan) { const a = byId.get(it.account_id); if (a && it.status !== "skip" && isClinic(a)) clinicWeek.add(normFac(a.facility)); }
   const blockedClinic = (a: Item) => isClinic(a) && clinicWeek.has(normFac(a.facility));
-  // 月0回の先（売上がないところ）は自動では組まない。手で追加するのはできる
+  // 月0回の先（売上がないところ）は現実用には自動で組まない（提出用には入れる）。手で追加するのはできる
   const zero = (a: Item) => a.per_month != null && a.per_month !== "" && +a.per_month === 0;
   const notes: string[] = [];
 
@@ -441,7 +441,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
       const day: Item[] = realPlan.filter((x: Item) => x.date === d && x.status !== "skip").map((x: Item) => ({ ...x, source: "real", status: "plan" }));
       const used = new Set(day.map((x) => x.account_id));
       const busy = (): Block[] => [...blocks, ...day.map((x) => ({ start: x.start - 10, end: x.end + 10, title: "" }))];
-      const cands = accs.filter((a) => !used.has(a.id) && !zero(a))
+      const cands = accs.filter((a) => !used.has(a.id))
         .map((a) => {
           const interval = 30 / Math.max(0.25, +a.per_month || 1);
           const since = last[a.id] ? daysBetween(last[a.id], d) : interval * 1.5;
