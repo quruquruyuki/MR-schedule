@@ -339,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.18-6";
+const APP_VERSION = "2026.12.18-7";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -1027,16 +1027,37 @@ $("geoAll").onclick = () => busy($("geoAll"), "調べています…", async () 
 // 読み取り結果の確認（Excel・文章 共通）
 const keyOf = (a) => [a.facility, a.dept, a.doctor].map((x) => String(x ?? "").replace(/\s|　/g, "").toLowerCase()).join("|");
 function rulesSig(rules) { return (rules ?? []).map((r) => `${r.weekday}${r.kind}${typeof r.start === "number" ? hhmm(r.start) : r.start ?? hhmm(r.start_min)}${typeof r.end === "number" ? hhmm(r.end) : r.end ?? hhmm(r.end_min)}${r.weeks ?? ""}`).sort().join(","); }
+// 取り込む内容と今の得意先で、違う項目の名前を返す（書かれていない項目は今のままなので比べない）
+function diffFields(a, ex) {
+  const norm = (v) => String(v ?? "").replace(/\s|　/g, "");
+  const out = [];
+  const cmp = (label, x, y) => { if (x != null && x !== "" && norm(x) !== norm(y)) out.push(label); };
+  cmp("施設名", a.facility, ex.facility); cmp("診療科", a.dept, ex.dept); cmp("医師名", a.doctor, ex.doctor); cmp("住所", a.address, ex.address);
+  if (a.per_month != null && a.per_month !== "" && +a.per_month !== +ex.per_month) out.push("月に何回");
+  if (a.priority != null && +a.priority !== +ex.priority) out.push("優先度");
+  if (a.appt_required != null && !!a.appt_required !== !!ex.appt_required) out.push("アポ");
+  if (a.active != null && (a.active !== false) !== (ex.active !== false)) out.push("面会不可");
+  cmp("種別", a.facility_type, ex.facility_type); cmp("その他", a.note, ex.note);
+  cmp("コード", a.code, ex.extra?.code); cmp("アポの取り方", a.extra?.appt_method, ex.extra?.appt_method);
+  if (rulesSig(a.rules) !== rulesSig(ex.rules) && (a.rules?.length || opt_replaceEmpty)) out.push("面会時間");
+  return out;
+}
+let opt_replaceEmpty = false;
 function showPreview(list, opt) {
+  opt_replaceEmpty = opt.src === "Notion";
   const cur = new Map(S.accounts.map((a) => [keyOf(a), a]));
+  // Notionから読むときは、前に書き出したページ（ページID）で同じ得意先を見つける。名前を直していても同じ得意先として扱う
+  const byPage = new Map(S.accounts.filter((a) => a.extra?.notion_page_id).map((a) => [String(a.extra.notion_page_id).replace(/-/g, ""), a]));
+  const matched = new Set();
   const rows = list.map((a) => {
-    const ex = cur.get(keyOf(a));
-    const status = a.op === "delete" ? "del" : !ex ? "new" : (rulesSig(a.rules) !== rulesSig(ex.rules) || (a.address && a.address !== ex.address)) ? "chg" : "same";
-    return { a, ex, status, on: status !== "same" };
+    const ex = (a.notion_id && byPage.get(String(a.notion_id).replace(/-/g, ""))) || cur.get(keyOf(a));
+    if (ex) matched.add(ex.id);
+    const diff = ex && a.op !== "delete" ? diffFields(a, ex) : [];
+    const status = a.op === "delete" ? "del" : !ex ? "new" : diff.length ? "chg" : "same";
+    return { a, ex, status, diff, on: status !== "same" };
   });
-  // Excelにない得意先
-  const inFile = new Set(list.map(keyOf));
-  const missing = opt.from === "excel" ? S.accounts.filter((a) => !inFile.has(keyOf(a))) : [];
+  // Excel・Notionにない得意先
+  const missing = opt.from === "excel" ? S.accounts.filter((a) => !matched.has(a.id)) : [];
   const label = { new: "新規", chg: "変更", same: "同じ", del: "削除" };
   const box = opt.from === "excel" ? $("impPreview") : null;
   const html = `<div class="sheet-h"><h2>${esc(opt.title)}</h2>${box ? "" : `<button class="btn small" data-close>閉じる</button>`}</div>
@@ -1044,17 +1065,19 @@ function showPreview(list, opt) {
     ${rows.map((r, i) => `<label class="pv"><input type="checkbox" data-i="${i}" ${r.on ? "checked" : ""}><div>
       <div class="n">${esc(nameOf(r.a))}<span class="st ${r.status}">${label[r.status]}</span>${r.a.appt_required ? `<span class="badge appt">アポ</span>` : ""}${r.a.active === false ? `<span class="badge">面会不可</span>` : ""}</div>
       <div class="s">${esc(ruleText((r.a.rules ?? []).map((x) => ({ ...x, start_min: toMin(x.start), end_min: toMin(x.end) }))))}</div>
-      ${r.status === "chg" ? `<div class="s">今：${esc(ruleText(r.ex.rules))}</div>` : ""}
+      ${r.status === "chg" ? `<div class="unclear">変わる所：${esc(r.diff.join("・"))}</div>${r.diff.includes("面会時間") ? `<div class="s">今：${esc(ruleText(r.ex.rules))}</div>` : ""}${r.diff.includes("医師名") || r.diff.includes("施設名") ? `<div class="s">今：${esc(nameOf(r.ex))}</div>` : ""}` : ""}
       ${r.a.address ? `<div class="s">${esc(r.a.address)}</div>` : ""}
       ${r.a.unclear ? `<div class="unclear">⚠ ${esc(r.a.unclear)}</div>` : ""}
       ${r.a.row ? `<div class="muted">元の行：${r.a.row}</div>` : ""}
     </div></label>`).join("")}
     ${missing.length ? `<div class="card"><h3>${opt.src ?? "Excel"}にない得意先（${missing.length} 件）</h3><p class="muted" style="margin:-4px 0 8px">消したいものだけチェックしてください。チェックしなければそのまま残ります。</p>
+      <button class="btn small" id="pvDelAll" type="button" style="margin-bottom:8px">すべてチェック</button>
       ${missing.map((a) => `<label class="chk"><input type="checkbox" data-del="${a.id}">${esc(nameOf(a))}</label>`).join("")}</div>` : ""}
     <button class="btn primary wide" id="pvApply">反映する</button>`;
   const root = box ?? (sheet(html), $("sheetBody"));
   if (box) box.innerHTML = `<div class="card">${html}</div>`;
   for (const el of root.querySelectorAll("input[data-i]")) el.onchange = () => { rows[+el.dataset.i].on = el.checked; };
+  const da = root.querySelector("#pvDelAll"); if (da) da.onclick = () => { for (const el of root.querySelectorAll("input[data-del]")) el.checked = true; };
   root.querySelector("#pvApply").onclick = (ev) => busy(ev.currentTarget, "反映中…", async () => {
     const pick = rows.filter((r) => r.on).map((r) => ({ ...r.a, id: r.ex?.id }));
     const del = [...root.querySelectorAll("input[data-del]:checked")].map((el) => el.dataset.del);
