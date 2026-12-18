@@ -339,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.18-7";
+const APP_VERSION = "2026.12.18-8";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -650,7 +650,8 @@ async function exportReport() {
     const lines = [];
     for (const it of p.items.filter((x) => x.date === d && x.status !== "skip")) {
       // 報告用は施設名だけ。後ろの法人の種類（医療・財団・社団・社福）は消す
-      lines.push({ t: Math.floor(it.start / 30) * 30, name: String(it.facility ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").trim() });
+      const acc = S.accounts.find((a) => a.id === it.account_id);
+      lines.push({ t: Math.floor(it.start / 30) * 30, name: String(it.facility ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").trim(), purpose: it.purpose ?? acc?.extra?.purpose ?? "" });
       n++;
     }
     for (const e of (W.events ?? []).filter((e) => e.date === d && !skipCal.includes(e.cal))) {
@@ -670,6 +671,7 @@ async function exportReport() {
       const row = r0 + k;
       if (ln.t >= 0) { const c = ws.getCell(`F${row}`); c.value = ln.t / 1440; c.numFmt = "h:mm"; }
       ws.getCell(`G${row}`).value = ln.name;
+      if (ln.purpose) ws.getCell(`H${row}`).value = ln.purpose;
     });
     for (let row = r0; row <= r1; row++) {
       ws.getRow(row).height = 19;
@@ -803,6 +805,7 @@ function openAccount(a) {
       <label class="f">優先度<select class="field" id="aPr"><option value="1">高</option><option value="2">中</option><option value="3">低</option></select></label>
       <label class="f">面会の長さ（分）<input class="field" type="number" min="5" max="180" id="aDu" value="${x.duration_min}"></label>
       <label class="f" style="align-self:end"><span class="chk"><input type="checkbox" id="aAp" ${x.appt_required ? "checked" : ""}>アポが必要</span></label>
+      <label class="f full">目的（週間行動予定の「目的」の欄に入ります）<input class="field" id="aPurp" value="${esc(x.extra?.purpose)}" placeholder="例：抑肝散の処方確認"></label>
       <label class="f full">アポの取り方（電話・メール・受付で記入 など）<input class="field" id="aAm" value="${esc(x.extra?.appt_method)}" placeholder="例：電話 045-xxx 秘書さん経由"></label>
       <label class="f full">その他（引き継ぎ用。予定には出しません）<input class="field" id="aN" value="${esc(x.note)}"></label>
       <label class="f full"><span class="chk"><input type="checkbox" id="aAc" ${x.active !== false ? "checked" : ""}>予定に入れる（外すと自動では組みません）</span></label>
@@ -836,7 +839,7 @@ function openAccount(a) {
     const acc = {
       id: a?.id, facility: $("aF").value.trim(), dept: $("aD").value.trim(), doctor: $("aDr").value.trim(), address: $("aAd").value.trim(),
       per_month: $("aPm").value === "" ? 2 : +$("aPm").value, priority: +$("aPr").value, duration_min: +$("aDu").value || 15, appt_required: $("aAp").checked,
-      note: $("aN").value.trim(), active: $("aAc").checked, extra: { ...(a?.extra ?? {}), appt_method: $("aAm").value.trim() || undefined }, facility_type: $("aTy").value || null,
+      note: $("aN").value.trim(), active: $("aAc").checked, extra: { ...(a?.extra ?? {}), appt_method: $("aAm").value.trim() || undefined, purpose: $("aPurp").value.trim() || undefined }, facility_type: $("aTy").value || null,
       rules: rules.map((r) => ({ weekday: +r.weekday, start: r.start, end: r.end, weeks: r.weeks?.trim() || null, kind: r.kind })),
     };
     if (!acc.facility) throw new Error("施設名を入れてください");
