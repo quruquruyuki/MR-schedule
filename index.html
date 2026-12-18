@@ -108,6 +108,9 @@
   .acc .s { font-size: 13px; color: var(--sub); }
   .acc .r { font-size: 13px; color: var(--ink2); margin-top: 2px; }
   .acc.inactive { opacity: .5; }
+  .acc.sel { border-color: var(--red); background: var(--red-bg); }
+  .acc .ck { float: right; width: 20px; height: 20px; margin: 2px 0 0 8px; accent-color: var(--red); pointer-events: none; }
+  .selbar { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--bg, #F5F6F8); padding: 8px 0; }
   .warn { color: var(--amber); font-size: 12px; }
   .ap { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; }
   .ap .b { flex: 1; min-width: 0; cursor: pointer; }
@@ -198,7 +201,7 @@
   <section id="pAcc" class="wrap hidden">
     <div class="top">
       <div class="brand">得意先</div>
-      <div class="right"><button class="btn small blue" id="addAcc">＋ 追加</button></div>
+      <div class="right"><button class="btn small" id="selAcc">選択して削除</button> <button class="btn small blue" id="addAcc">＋ 追加</button></div>
     </div>
     <div class="card">
       <h3>文章で追加・変更</h3>
@@ -210,6 +213,12 @@
     </div>
     <input class="field search" id="accSearch" placeholder="施設名・診療科・先生で探す">
     <div class="muted" id="accCount" style="margin:0 2px 8px"></div>
+    <div class="selbar hidden" id="selBar">
+      <button class="btn small" id="selAll">表示中をすべて選ぶ</button>
+      <button class="btn small" id="selNone">選択を外す</button>
+      <button class="btn small danger" id="selDel">選んだ 0 件を削除</button>
+      <button class="btn small" id="selEnd">やめる</button>
+    </div>
     <div id="accList"></div>
   </section>
 
@@ -330,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.18-5";
+const APP_VERSION = "2026.12.18-6";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -716,14 +725,36 @@ function renderAccounts() {
   const q = $("accSearch").value.trim().toLowerCase();
   const list = S.accounts.filter((a) => !q || nameOf(a).toLowerCase().includes(q) || (a.address ?? "").toLowerCase().includes(q));
   $("accCount").textContent = `${S.accounts.length} 件${q ? `（${list.length} 件が一致）` : ""}`;
-  $("accList").innerHTML = list.map((a) => `<div class="acc ${a.active ? "" : "inactive"}" data-id="${a.id}">
-      <div class="n">${esc(nameOf(a))}<span class="badge cal">${isClinic(a) ? "クリニック" : "病院"}</span>${a.appt_required ? `<span class="badge appt">アポ</span>` : ""}</div>
+  S.accShown = list.map((a) => a.id);
+  const sel = S.accSel;
+  if (sel) $("selDel").textContent = `選んだ ${sel.size} 件を削除`;
+  $("accList").innerHTML = list.map((a) => `<div class="acc ${a.active ? "" : "inactive"} ${sel?.has(a.id) ? "sel" : ""}" data-id="${a.id}">
+      ${sel ? `<input type="checkbox" class="ck" ${sel.has(a.id) ? "checked" : ""}>` : ""}<div class="n">${esc(nameOf(a))}<span class="badge cal">${isClinic(a) ? "クリニック" : "病院"}</span>${a.appt_required ? `<span class="badge appt">アポ</span>` : ""}</div>
       <div class="r">${esc(ruleText(a.rules))}</div>
       <div class="s">${+a.per_month === 0 ? "月0回（現実用には組まない・提出用には入る）" : `月${+a.per_month}回`}・優先度${["", "高", "中", "低"][a.priority] ?? "中"}・${a.duration_min}分</div>
       ${a.address && a.lat == null ? `<div class="warn">住所から位置を取れていません</div>` : !a.address ? `<div class="warn">住所なし（移動時間は20分で計算）</div>` : ""}
     </div>`).join("") || `<div class="empty">得意先がありません</div>`;
-  for (const el of $("accList").querySelectorAll(".acc")) el.onclick = () => openAccount(S.accounts.find((a) => a.id === el.dataset.id));
+  for (const el of $("accList").querySelectorAll(".acc")) el.onclick = () => {
+    if (S.accSel) { const id = el.dataset.id; S.accSel.has(id) ? S.accSel.delete(id) : S.accSel.add(id); renderAccounts(); return; }
+    openAccount(S.accounts.find((a) => a.id === el.dataset.id));
+  };
 }
+// 得意先の一括削除（選択モード）
+const setSelMode = (on) => { S.accSel = on ? new Set() : null; $("selBar").classList.toggle("hidden", !on); $("selAcc").classList.toggle("hidden", on); renderAccounts(); };
+$("selAcc").onclick = () => setSelMode(true);
+$("selEnd").onclick = () => setSelMode(false);
+$("selAll").onclick = () => { for (const id of S.accShown ?? []) S.accSel.add(id); renderAccounts(); };
+$("selNone").onclick = () => { S.accSel.clear(); renderAccounts(); };
+$("selDel").onclick = () => {
+  const ids = [...(S.accSel ?? [])];
+  if (!ids.length) return toast("削除する得意先を選んでください");
+  const names = ids.map((id) => S.accounts.find((a) => a.id === id)).filter(Boolean).map(nameOf);
+  if (!confirm(`${ids.length} 件の得意先を削除します。元に戻せません。\n\n${names.slice(0, 10).join("\n")}${names.length > 10 ? `\n…ほか ${names.length - 10} 件` : ""}\n\n※Notionのページは消えません（Notionで消してください）`)) return;
+  busy($("selDel"), "削除しています…", async () => {
+    const r = await api({ action: "import_apply", accounts: [], delete_ids: ids });
+    await loadBase(); setSelMode(false); toast(`${r.removed} 件を削除しました`);
+  });
+};
 $("addAcc").onclick = () => openAccount(null);
 
 // ===== アポイント（打診したかを月ごとに）=====
