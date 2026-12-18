@@ -380,7 +380,12 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
       if (dayItems.length) { const lastIt = dayItems[dayItems.length - 1]; t = Math.max(t, lastIt.end); loc = byId.get(lastIt.account_id) ?? office; }
       const max = +pl.real_max || 5;
       const used = new Set(dayItems.map((x) => x.account_id));
-      while (items.filter((x) => x.date === d).length < max) {
+      // 昼（訪問開始〜17:00）と夕方（17:00〜）に分けて組む。夕方の件数を先に取っておき、昼は残りの枠だけ使う
+      const eveFrom = hm(pl.evening_from ?? "17:00");
+      const eveN = Math.min(max, Math.max(0, Math.round(+(pl.evening_count ?? 2))));
+      for (const phase of ["day", "eve"] as const) {
+      const cap = phase === "day" ? max - eveN : max;
+      while (items.filter((x) => x.date === d).length < cap) {
         let best: Item | null = null;
         for (const a of accs) {
           // アポが必要な先は、アポが取れてから手で入れる（自動では組まない）
@@ -392,9 +397,10 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
           const go = travelMin(loc, a, tr);
           const dur = +a.duration_min || 15;
           for (const w of windowsFor(a, d, visitWork)) {
+            if (phase === "day" ? w.s >= eveFrom : (w.fixed ? w.s < eveFrom : w.e <= eveFrom)) continue;
             // 出発できる時刻（予定の最中は動けない）
             let dep = firstFree(t, 1, blocks);
-            let st = Math.max(dep + go, w.s);
+            let st = Math.max(dep + go, w.s, phase === "eve" ? eveFrom : 0);
             if (w.fixed) {
               // 決まった時刻ちょうどに着けるときだけ（遅れたら会えない。早く着いたら待つ）
               st = w.s;
@@ -408,9 +414,11 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
               st = st2; break;
             }
             if (!w.fixed && st + dur > w.e) continue;
+            if (phase === "day" && st >= eveFrom) continue;
             // 最後の得意先からは直帰するので、営業所に戻る時間は見ない（面会が勤務の終わりまでに終われば良い）
             // 待ち時間は減点（目安を超えた分は重く）。午前に会える先がなければ午後の先を選ぶ
-            const idle = Math.max(0, st - (t + go));
+            // 夕方は17:00までの空き（午後診の時間）を待ちとは数えない
+            const idle = Math.max(0, st - Math.max(t + go, phase === "eve" ? eveFrom : 0));
             const wm = +pl.wait_max || 30;
             const score = due * prioW(+a.priority) * 100 - go * 1.2 - Math.min(idle, wm) * 0.4 - Math.max(0, idle - wm) * 1.0;
             if (!best || score > best.score) best = { a, st, go, dur, score };
@@ -423,6 +431,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
         used.add(a.id); weekCount[a.id] = (weekCount[a.id] ?? 0) + 1;
         if (isClinic(a)) clinicWeek.add(normFac(a.facility));
         t = best.st + best.dur + (+pl.buffer_min || 5); loc = a;
+      }
       }
     } else {
       // 提出用：現実用の訪問をそのまま入れて、1日の件数まで足す
