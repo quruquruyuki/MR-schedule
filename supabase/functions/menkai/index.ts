@@ -68,7 +68,7 @@ const minOf = (ms: number) => { const d = new Date(ms + JST); return d.getUTCHou
 const msOf = (ymd: string, min = 0) => Date.parse(`${ymd}T00:00:00+09:00`) + min * 60e3;
 const addDays = (ymd: string, n: number) => ymdOf(msOf(ymd) + n * 864e5);
 const wdOf = (ymd: string) => new Date(msOf(ymd) + JST).getUTCDay();
-const hm = (s: string) => { const m = String(s ?? "").match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : 0; };
+const hm = (s: string) => { const m = String(s ?? "").replace(/：/g, ":").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : 0; };
 const hhmm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(Math.round(m % 60))}`;
 const daysBetween = (a: string, b: string) => Math.round((msOf(b) - msOf(a)) / 864e5);
 const nthOfMonth = (ymd: string) => Math.ceil(+ymd.slice(8, 10) / 7);
