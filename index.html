@@ -339,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.21-4";
+const APP_VERSION = "2026.12.21-5";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -711,7 +711,7 @@ async function exportReport() {
   toast(`${n} 件を週間行動予定の形で書き出しました`);
 }
 
-// Veevaの「My Schedule」へ入れる用（Power Automate Desktop が読む）。時刻は30分単位、先生がいなければ「その他医師」
+// Veevaの「My Schedule」へ入れる用（Power Automate Desktop が読む）。時刻は30分単位
 function exportVeeva() {
   const p = S.week.report; if (!p) return;
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -721,7 +721,10 @@ function exportVeeva() {
     const st = Math.floor(it.start / 30) * 30;
     const d = parseYmd(it.date); const col = (d.getDay() + 6) % 7;
     if (col > 4) continue;
-    lines.push([`${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`, WD[d.getDay()], hhmm(st), it.facility ?? "", (it.doctor ?? "").trim() || "その他医師", it.dept ?? "", col, st].map(q).join(","));
+    // 医師名はVeevaの「091. すべての医師」で検索するので、Veevaと同じ半角スペースにする。先生がいない先は空（PADが090の施設から「その他医師」を入れる）
+    const doc = String(it.doctor ?? "").replace(/[\s　]+/g, " ").trim();
+    const fac = String(it.facility ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").trim();
+    lines.push([`${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`, WD[d.getDay()], hhmm(st), fac, doc, it.dept ?? "", col, st].map(q).join(","));
   }
   const blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Veeva入力_${S.weekStart}.csv`;
