@@ -198,8 +198,16 @@ function expandIcs(text: string, cal: string, from: string, to: string): Ev[] {
 // Apple ID と App用パスワード（https://account.apple.com で作る）を Secrets に入れると使われる
 const ICLOUD_ROOT = "https://caldav.icloud.com/";
 const icloudUser = () => env("ICLOUD_USERNAME", "ICLOUD_APPLE_ID", "ICLOUD_ID");
-// App用パスワードは英小文字だけなので、iPhoneで先頭が大文字になったり空白が入ったりしても直して使う
-const icloudPass = () => env("ICLOUD_APP_PASSWORD", "ICLOUD_PASSWORD").replace(/\s/g, "").toLowerCase();
+// App用パスワードは英小文字16文字（xxxx-xxxx-xxxx-xxxx）。iPhoneでの入力で、大文字・全角・空白・改行・
+// 見えない文字・ハイフン以外の区切り（－ や ー など）が混ざっても、英字がちょうど16文字なら正しい形に直して使う
+const icloudPassRaw = () => env("ICLOUD_APP_PASSWORD", "ICLOUD_PASSWORD").normalize("NFKC").toLowerCase().replace(/[\s\u200b-\u200d\u2060\ufeff]/g, "");
+const icloudPass = () => {
+  const raw = icloudPassRaw();
+  const letters = raw.replace(/[^a-z]/g, "");
+  return letters.length === 16 ? letters.match(/.{4}/g)!.join("-") : raw;
+};
+// 中身は出さずに形だけ（英字→a、数字→9、ハイフンの仲間→-、ほか→?）
+const passShape = (p: string) => p.replace(/[a-z]/g, "a").replace(/[0-9]/g, "9").replace(/[\u002d\u2010-\u2015\u2212\u30fc\uff0d]/g, "-").replace(/[^a9-]/g, "?");
 const hasIcloud = () => !!(icloudUser() && icloudPass());
 const icloudPick = () => env("ICLOUD_CALENDARS").split(/[,、，]/).map((x) => x.trim()).filter(Boolean);
 const xmlDecode = (t: string) => t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -225,11 +233,12 @@ async function dav(url: string, method: string, depth: string, body: string): Pr
     if (r.status === 401 || r.status === 403) {
       // 値そのものは出さず、形だけ確かめて理由を返す（ログにも形だけ残す）
       const u = icloudUser(), p = icloudPass();
-      const shapeOk = /^[a-z]{4}-?[a-z]{4}-?[a-z]{4}-?[a-z]{4}$/.test(p);
-      console.log(JSON.stringify({ icloud_auth_fail: r.status, host: new URL(url).host, email_like: u.includes("@"), pass_len: p.length, pass_shape_ok: shapeOk, www_auth: r.headers.get("www-authenticate") }));
+      const shapeOk = /^[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}$/.test(p);
+      const shape = passShape(icloudPassRaw());
+      console.log(JSON.stringify({ icloud_auth_fail: r.status, host: new URL(url).host, email_like: u.includes("@"), pass_len: p.length, pass_shape_ok: shapeOk, pass_shape: shape, www_auth: r.headers.get("www-authenticate") }));
       const hints: string[] = [];
       if (!u.includes("@")) hints.push("Apple IDはメールアドレスで入れてください");
-      if (!shapeOk) hints.push(`App用パスワードの形（英小文字16文字。xxxx-xxxx-xxxx-xxxx）になっていません（今は${p.length}文字）`);
+      if (!shapeOk) hints.push(`App用パスワードの形（英小文字16文字。xxxx-xxxx-xxxx-xxxx）になっていません（今は${p.length}文字で、形は ${shape}。英字=a・数字=9・その他=?）`);
       throw new Error(`iCloudにログインできません（${r.status}）。${hints.length ? hints.join("。") : "Apple IDかApp用パスワードが違います"}`);
     }
     if (r.status >= 400) throw new Error(`iCloudの応答エラー (${r.status})`);
