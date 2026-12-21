@@ -339,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.21-6";
+const APP_VERSION = "2026.12.21-7";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -716,7 +716,15 @@ function exportVeeva() {
   const p = S.week.report; if (!p) return;
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   // 列＝月0〜金4（PADが予定表の横の位置に使う）、開始分＝0:00からの分（縦の位置に使う）
-  const lines = [["日付", "曜日", "開始", "施設名", "医師名", "診療科", "列", "開始分"].map(q).join(",")];
+  const lines = [["日付", "曜日", "開始", "施設名", "医師名", "診療科", "列", "開始分", "種別"].map(q).join(",")];
+  // 種別：先生の名前がないとき、クリニックは院長を入れ、病院・薬局などは手で入れる（PADが見る）
+  const kindOf = (it) => {
+    const a = S.accounts.find((x) => x.id === it.account_id) ?? {};
+    if (a.facility_type === "clinic") return "クリニック";
+    if (a.facility_type === "hospital") return "病院";
+    const f = String(a.facility ?? it.facility ?? "");
+    return /薬局/.test(f) ? "その他" : /病院|医療センター/.test(f) ? "病院" : "クリニック";
+  };
   for (const it of p.items.filter((x) => x.status !== "skip")) {
     const st = Math.floor(it.start / 30) * 30;
     const d = parseYmd(it.date); const col = (d.getDay() + 6) % 7;
@@ -725,7 +733,7 @@ function exportVeeva() {
     const doc = String(it.doctor ?? "").replace(/[\s　]+/g, " ").trim();
     // 施設名は「医療」なども含めたVeevaの正式名のまま（091の「勤務施設」で検索して一番上＝院長を入れる。名前の似た施設と取り違えないように）
     const fac = String(it.facility ?? "").trim();
-    lines.push([`${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`, WD[d.getDay()], hhmm(st), fac, doc, it.dept ?? "", col, st].map(q).join(","));
+    lines.push([`${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`, WD[d.getDay()], hhmm(st), fac, doc, it.dept ?? "", col, st, kindOf(it)].map(q).join(","));
   }
   const blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Veeva入力_${S.weekStart}.csv`;

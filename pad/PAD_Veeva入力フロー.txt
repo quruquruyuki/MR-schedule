@@ -10,7 +10,8 @@
 #
 #  入れ方
 #   ・先生の名前がある先：ビュー「091. すべての医師」で先生のフルネームを検索して1回で入れる
-#   ・先生の名前がない先：同じ091で「勤務施設」に施設名を入れて検索し、一番上（院長）を入れる
+#   ・先生の名前がないクリニック：同じ091で「勤務施設」に施設名を入れて検索し、一番上（院長）を入れる
+#   ・先生の名前がない病院・薬局など：自動では入れず、最後に「手で入れてください」と一覧を出す
 #
 #  使う前の準備（毎回）
 #   ・Edgeを最大化し、VeevaのMy Scheduleを「7 週」「週末を非表示」で開く
@@ -169,14 +170,17 @@ File.ReadFromCSVFile.ReadCSV CSVFile: CsvFile Encoding: File.CSVEncoding.UTF8 Tr
 # 先生の名前がある件数・ない件数を数える
 SET DocN TO 0
 SET OtherN TO 0
+SET SkipN TO 0
 LOOP FOREACH Row IN Plan
-    IF Row['医師名'] = $'''''' THEN
+    IF Row['医師名'] <> $'''''' THEN
+        Variables.IncreaseVariable Value: DocN IncrementValue: 1
+    ELSE IF Row['種別'] = $'''クリニック''' THEN
         Variables.IncreaseVariable Value: OtherN IncrementValue: 1
     ELSE
-        Variables.IncreaseVariable Value: DocN IncrementValue: 1
+        Variables.IncreaseVariable Value: SkipN IncrementValue: 1
     END
 END
-Display.ShowMessageDialog.ShowMessage Title: $'''Veeva入力''' Message: $'''%Plan.RowsCount% 件をVeevaに入れます（先生の名前で検索 %DocN% 件／施設名で検索 %OtherN% 件）。
+Display.ShowMessageDialog.ShowMessage Title: $'''Veeva入力''' Message: $'''%Plan.RowsCount% 件をVeevaに入れます（先生の名前で検索 %DocN% 件／クリニック名で検索 %OtherN% 件／手で入れる %SkipN% 件）。
 
 ・Edgeは最大化、My Schedule は入れたい週を表示
 ・ビューは「091. すべての医師」、フィルタは全部外す
@@ -191,7 +195,10 @@ SET ColW TO (FriX - MonX) / 4
 SET SlotH TO (Y18 - Y9) / 18
 SET Count TO 0
 # ===== 1件ずつ：091. すべての医師 で検索 → 一番上をドラッグ → フィルタを外す =====
+# 先生の名前がない病院・薬局などは自動で入れず、最後に一覧で知らせる（手で入れる）
+SET Skipped TO $''''''
 LOOP FOREACH Row IN Plan
+    SET DoIt TO 1
     IF Row['医師名'] <> $'''''' THEN
         # 先生の名前がある先：施設/医師名 で先生のフルネームを検索
         MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: PlusX Y: PlusY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
@@ -212,8 +219,8 @@ LOOP FOREACH Row IN Plan
         WAIT 0.5
         MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: ApplyX Y: ApplyY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
         WAIT 3
-    ELSE
-        # 先生の名前がない先：勤務施設 で施設名を検索（一番上が院長）
+    ELSE IF Row['種別'] = $'''クリニック''' THEN
+        # 先生の名前がないクリニック：勤務施設 で施設名を検索（一番上が院長）
         MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: PlusX Y: PlusY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
         WAIT 2
         MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: FieldX Y: FieldY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
@@ -232,48 +239,59 @@ LOOP FOREACH Row IN Plan
         WAIT 0.5
         MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: ApplyX Y: ApplyY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
         WAIT 3
+    ELSE
+        SET DoIt TO 0
+        SET Skipped TO $'''%Skipped%%Row['日付']% %Row['開始']% %Row['施設名']%
+'''
     END
-    # 予定表を 9:00 が一番上の位置にそろえる
-    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-    MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Home}''' DelayBetweenKeystrokes: 100 SendTextAsHardwareKeys: False
-    WAIT 0.5
-    LOOP K FROM 1 TO ScrollN STEP 1
-        MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Down}''' DelayBetweenKeystrokes: 100 SendTextAsHardwareKeys: False
-        WAIT 0.2
+    IF DoIt = 1 THEN
+        # 予定表を 9:00 が一番上の位置にそろえる
+        MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Home}''' DelayBetweenKeystrokes: 100 SendTextAsHardwareKeys: False
+        WAIT 0.5
+        LOOP K FROM 1 TO ScrollN STEP 1
+            MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Down}''' DelayBetweenKeystrokes: 100 SendTextAsHardwareKeys: False
+            WAIT 0.2
+        END
+        WAIT 1
+        # 「曜日 × 時刻」へドラッグ（少しずつ動かす）
+        Text.ToNumber Text: Row['列'] Number=> Col
+        Text.ToNumber Text: Row['開始分'] Number=> StartMin
+        SET DropX TO MonX + Col * ColW
+        SET DropY TO Y9 + (StartMin - 540) / 30 * SlotH + SlotH / 2
+        Variables.TruncateNumber.GetIntegerPart Number: DropX Result=> DropX
+        Variables.TruncateNumber.GetIntegerPart Number: DropY Result=> DropY
+        SET MidX TO (RowX + DropX) / 2
+        SET MidY TO (RowY + DropY) / 2
+        Variables.TruncateNumber.GetIntegerPart Number: MidX Result=> MidX
+        Variables.TruncateNumber.GetIntegerPart Number: MidY Result=> MidY
+        MouseAndKeyboard.MoveMouse X: RowX Y: RowY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        WAIT 0.3
+        MouseAndKeyboard.SendMouseClick.Click ClickType: MouseAndKeyboard.MouseClickType.LeftButtonDown MillisecondsDelay: 0
+        WAIT 0.3
+        MouseAndKeyboard.MoveMouse X: RowX - 40 Y: RowY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        WAIT 0.3
+        MouseAndKeyboard.MoveMouse X: MidX Y: MidY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        WAIT 0.3
+        MouseAndKeyboard.MoveMouse X: DropX - 10 Y: DropY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        WAIT 0.3
+        MouseAndKeyboard.MoveMouse X: DropX Y: DropY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        WAIT 0.5
+        MouseAndKeyboard.SendMouseClick.Click ClickType: MouseAndKeyboard.MouseClickType.LeftButtonUp MillisecondsDelay: 0
+        WAIT 3
+        # ポップアップを消すため、マウスを時刻の列へ逃がす
+        MouseAndKeyboard.MoveMouse X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        WAIT 1
+        # フィルタを外す
+        MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: DelX Y: DelY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        WAIT 3
+        Variables.IncreaseVariable Value: Count IncrementValue: 1
     END
-    WAIT 1
-    # 「曜日 × 時刻」へドラッグ（少しずつ動かす）
-    Text.ToNumber Text: Row['列'] Number=> Col
-    Text.ToNumber Text: Row['開始分'] Number=> StartMin
-    SET DropX TO MonX + Col * ColW
-    SET DropY TO Y9 + (StartMin - 540) / 30 * SlotH + SlotH / 2
-    Variables.TruncateNumber.GetIntegerPart Number: DropX Result=> DropX
-    Variables.TruncateNumber.GetIntegerPart Number: DropY Result=> DropY
-    SET MidX TO (RowX + DropX) / 2
-    SET MidY TO (RowY + DropY) / 2
-    Variables.TruncateNumber.GetIntegerPart Number: MidX Result=> MidX
-    Variables.TruncateNumber.GetIntegerPart Number: MidY Result=> MidY
-    MouseAndKeyboard.MoveMouse X: RowX Y: RowY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-    WAIT 0.3
-    MouseAndKeyboard.SendMouseClick.Click ClickType: MouseAndKeyboard.MouseClickType.LeftButtonDown MillisecondsDelay: 0
-    WAIT 0.3
-    MouseAndKeyboard.MoveMouse X: RowX - 40 Y: RowY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-    WAIT 0.3
-    MouseAndKeyboard.MoveMouse X: MidX Y: MidY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-    WAIT 0.3
-    MouseAndKeyboard.MoveMouse X: DropX - 10 Y: DropY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-    WAIT 0.3
-    MouseAndKeyboard.MoveMouse X: DropX Y: DropY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-    WAIT 0.5
-    MouseAndKeyboard.SendMouseClick.Click ClickType: MouseAndKeyboard.MouseClickType.LeftButtonUp MillisecondsDelay: 0
-    WAIT 3
-    # ポップアップを消すため、マウスを時刻の列へ逃がす
-    MouseAndKeyboard.MoveMouse X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-    WAIT 1
-    # フィルタを外す
-    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: DelX Y: DelY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-    WAIT 3
-    Variables.IncreaseVariable Value: Count IncrementValue: 1
+END
+IF Skipped <> $'''''' THEN
+    Display.ShowMessageDialog.ShowMessage Title: $'''手で入れてください''' Message: $'''先生の名前がない病院などは自動で入れていません。手で入れてください。
+
+%Skipped%''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 END
 Display.ShowMessageDialog.ShowMessage Title: $'''Veeva入力 完了''' Message: $'''%Count% 件を入れました。予定表で、施設・先生・時刻が合っているか確かめてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 ==================== ② Veeva入力 ---- ここまで ----
