@@ -46,16 +46,20 @@ Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 4/8''' Message:
 OKのあと5秒以内に、マウスをその上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> TextX Y=> TextY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 5/8''' Message: $'''次は「追加」ボタン、そのあと「適用」ボタンです。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 5/8''' Message: $'''次は「追加」ボタンです。
 
-OKのあと5秒以内に「追加」の上へ。さらに5秒後までに「適用」の上へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+OKのあと5秒以内に「追加」の上へマウスを置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> AddX Y=> AddY
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/8''' Message: $'''ここで一度、手で操作してください。
+1) 左「施設/医師 ▶ 施設/医師名」、真ん中「次を含む」、右に「大川 康彦」を入れて「追加」を押す
+2) 下に「選択したフィルタ」が出て「適用」ボタンが下へずれたら、OKを押す
+
+OKのあと5秒以内に、ずれたあとの「適用」の上へマウスを置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> ApplyX Y=> ApplyY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/8''' Message: $'''ここで一度、手で操作してください。
-1) 「フィルタを適用」の画面で「施設/医師 ▶ 施設/医師名」「次を含む」「大川 康彦」を入れて 追加 → 適用
-2) 先生が1人だけ一番上に出たら、OKを押す
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/8 のつづき''' Message: $'''「適用」を手で押してください。
+先生が1人だけ一番上に出たら、OKを押す
 
 OKのあと5秒以内に「先生の名前の文字」の上へ。
 さらに5秒後までに、そのフィルタの「×」の上へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
