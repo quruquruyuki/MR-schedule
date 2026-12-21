@@ -339,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.21-3";
+const APP_VERSION = "2026.12.21-4";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -753,7 +753,7 @@ function renderAccounts() {
   $("accList").innerHTML = list.map((a) => `<div class="acc ${a.active ? "" : "inactive"} ${sel?.has(a.id) ? "sel" : ""}" data-id="${a.id}">
       ${sel ? `<input type="checkbox" class="ck" ${sel.has(a.id) ? "checked" : ""}>` : ""}<div class="n">${esc(nameOf(a))}<span class="badge cal">${isClinic(a) ? "クリニック" : "病院"}</span>${a.appt_required ? `<span class="badge appt">アポ</span>` : ""}</div>
       <div class="r">${esc(ruleText(a.rules))}</div>
-      <div class="s">${+a.per_month === 0 ? "月0回（現実用には組まない・提出用には入る）" : `月${+a.per_month}回`}・優先度${["", "高", "中", "低"][a.priority] ?? "中"}・${a.duration_min}分</div>
+      <div class="s">${+a.per_month === 0 ? "月0回（現実用には組まない・提出用には入る）" : `月${+a.per_month}回`}・優先度${["", "高", "中", "低"][a.priority] ?? "中"}${+a.priority === 3 && +a.per_month >= 1 ? "（2か月に1回）" : ""}・${a.duration_min}分</div>
       ${a.address && a.lat == null ? `<div class="warn">住所から位置を取れていません</div>` : !a.address ? `<div class="warn">住所なし（移動時間は20分で計算）</div>` : ""}
     </div>`).join("") || `<div class="empty">得意先がありません</div>`;
   for (const el of $("accList").querySelectorAll(".acc")) el.onclick = () => {
@@ -822,7 +822,7 @@ function openAccount(a) {
       <label class="f full">種別<select class="field" id="aTy"><option value="">名前から自動（今は${isClinic({ ...x, facility_type: null }) ? "クリニック" : "病院"}）</option><option value="hospital">病院（同じ週に何回でも）</option><option value="clinic">クリニック（同じ週は1回まで）</option></select></label>
       <label class="f full">住所<input class="field" id="aAd" value="${esc(x.address)}" placeholder="移動時間の計算に使います"></label>
       <label class="f">月に何回（0＝現実用には組まない・提出用には入る）<input class="field" type="number" step="0.5" min="0" max="20" id="aPm" value="${+x.per_month}"></label>
-      <label class="f">優先度<select class="field" id="aPr"><option value="1">高</option><option value="2">中</option><option value="3">低</option></select></label>
+      <label class="f">優先度<select class="field" id="aPr"><option value="1">高（回数を必ず守る）</option><option value="2">中</option><option value="3">低（2か月に1回）</option></select></label>
       <label class="f">面会の長さ（分）<input class="field" type="number" min="5" max="180" id="aDu" value="${x.duration_min}"></label>
       <label class="f" style="align-self:end"><span class="chk"><input type="checkbox" id="aAp" ${x.appt_required ? "checked" : ""}>アポが必要</span></label>
       <label class="f full">目的（週間行動予定の「目的」の欄に入ります）<input class="field" id="aPurp" value="${esc(x.extra?.purpose)}" placeholder="例：抑肝散の処方確認"></label>

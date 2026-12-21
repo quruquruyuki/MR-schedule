@@ -298,7 +298,7 @@ function firstFree(start: number, len: number, blocks: Block[]) {
   return s;
 }
 const OFF_WORDS = /休|有給|研修|出張|学会|終日|外出|代休|振休|健診|会議|全体会|キックオフ|入社式|内勤/;
-const prioW = (p: number) => (p === 1 ? 1.6 : p === 3 ? 0.6 : 1);
+const prioW = (p: number) => (p === 1 ? 3 : p === 3 ? 0.6 : 1);
 // 病院かクリニックか（手で決めていなければ施設名から）。クリニックは同じ週に同じ施設へ1回まで
 const normFac = (f: string) => String(f ?? "").replace(/\s|　/g, "");
 // deno-lint-ignore no-explicit-any
@@ -345,8 +345,10 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
   // どれだけ行く必要があるか（数字が大きいほど急ぐ）。予定に組んだ訪問を「行った」と数える
   // ・月1回以上の先：暦の月ごとに回数を守る。その月にもう回数分組んでいれば入れない。月末が近いほど急ぐ
   // ・月1回未満の先（0.5＝2か月に1回など）：前回の訪問からの日数で決める
+  // ・優先度「低」の先は、月に何回が1以上でも2か月に1回として扱う（高は回数を必ず守る＝いちばん先に組む）
+  const pmOf = (a: Item) => { const pm = Math.max(0.25, +a.per_month || 1); return +a.priority === 3 ? Math.min(pm, 0.5) : pm; };
   const dueOf = (a: Item, d: string, now: Item[]): { due: number; full: boolean } => {
-    const pm = Math.max(0.25, +a.per_month || 1);
+    const pm = pmOf(a);
     const interval = 30 / pm;
     let lastD = last[a.id] ?? "";
     for (const it of now) if (it.account_id === a.id && it.status !== "skip" && it.date < d && it.date > lastD) lastD = it.date;
@@ -374,7 +376,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
 
   const weekCount: Record<string, number> = {};
   for (const it of kind === "real" ? items : realPlan) if (it.status !== "skip") weekCount[it.account_id] = (weekCount[it.account_id] ?? 0) + 1;
-  const perWeekMax = (a: Item) => Math.max(1, Math.round((+a.per_month || 1) / 4.3));
+  const perWeekMax = (a: Item) => Math.max(1, Math.round(pmOf(a) / 4.3));
   // この週にもう行くことになっているクリニック（施設単位）
   const clinicWeek = new Set<string>();
   for (const it of kind === "real" ? items : realPlan) { const a = byId.get(it.account_id); if (a && it.status !== "skip" && isClinic(a)) clinicWeek.add(normFac(a.facility)); }
