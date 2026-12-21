@@ -22,55 +22,64 @@
 
 
 ==================== ① 位置合わせ ---- ここから ----
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 1/8''' Message: $'''これからボタンなどの位置を覚えます。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 1/11''' Message: $'''これからボタンなどの位置を1か所ずつ覚えます。
 
 準備：Veevaの My Schedule を開き、ビューは「091. すべての医師」、フィルタは全部外した状態にしてください。
 
-OKを押したら5秒以内に、マウスを「フィルタ ＋」のボタンの上に置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+1か所目は「フィルタ ＋」のボタンです。
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> PlusX Y=> PlusY
 MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: PlusX Y: PlusY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
 WAIT 2
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 2/8''' Message: $'''「フィルタを適用」の画面が開いたはずです。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 2/11''' Message: $'''「フィルタを適用」の画面が開いたはずです。
 
-OKのあと5秒以内に、マウスを左の項目のプルダウン（「--なし--」）の上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+次は、左の項目のプルダウン（「--なし--」）です。
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> FieldX Y=> FieldY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 3/8''' Message: $'''次は、真ん中の条件のプルダウン（「次に等しい」）です。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 3/11''' Message: $'''次は、真ん中の条件のプルダウン（「次に等しい」）です。
 
-OKのあと5秒以内に、マウスをその上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> OpX Y=> OpY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 4/8''' Message: $'''次は、右の文字を入れる欄です。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 4/11''' Message: $'''次は、右の文字を入れる欄です。
 
-OKのあと5秒以内に、マウスをその上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> TextX Y=> TextY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 5/8''' Message: $'''次は「追加」ボタンです。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 5/11''' Message: $'''次は「追加」ボタンです。
 
-OKのあと5秒以内に「追加」の上へマウスを置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> AddX Y=> AddY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/8''' Message: $'''ここで一度、手で操作してください。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/11''' Message: $'''ここで一度、手で操作してください。
 1) 左「施設/医師 ▶ 施設/医師名」、真ん中「次を含む」、右に「大川 康彦」を入れて「追加」を押す
-2) 下に「選択したフィルタ」が出て「適用」ボタンが下へずれたら、OKを押す
+2) 下に「選択したフィルタ」が出て、「適用」ボタンが下へずれる
 
-OKのあと5秒以内に、ずれたあとの「適用」の上へマウスを置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+そのあとでOKを押してください。次は、ずれたあとの「適用」ボタンです。
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> ApplyX Y=> ApplyY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/8 のつづき''' Message: $'''「適用」を手で押してください。
-先生が1人だけ一番上に出たら、OKを押す
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 7/11''' Message: $'''手で「適用」を押してください。先生が1人だけ一番上に出たら、OKを押してください。
 
-OKのあと5秒以内に「先生の名前の文字」の上へ。
-さらに5秒後までに、そのフィルタの「×」の上へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+次は、一番上の「先生の名前の文字」です。
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> RowX Y=> RowY
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 8/11''' Message: $'''次は、上に出ているフィルタ（大川 康彦）の左の「×」です。（まだ押さないでください）
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> DelX Y=> DelY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 7/8''' Message: $'''予定表のスクロールを合わせます。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 9/11''' Message: $'''次は、予定表のいちばん左の時刻の列（「9:00」などが書いてある細い列）の空いているところです。
+そこをクリックしてから、キーで一番上までスクロールします。
 
-OKのあと5秒以内に、予定表のいちばん左の時刻の列（「9:00」などが書いてある細い列）の空いているところにマウスを置いてください。
-そこをクリックしてから、キーで一番上までスクロールします。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> GutterX Y=> GutterY
 MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
@@ -93,12 +102,14 @@ LOOP WHILE (Done) = ($'''いいえ''')
         WAIT 1
     END
 END
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 8/8''' Message: $'''最後に、予定表の2か所です。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 10/11''' Message: $'''次は、予定表の「月曜日の列の真ん中で、9:00 の横線の上」です。
 
-OKのあと5秒以内に「月曜日の列の真ん中で、9:00 の横線の上」へ。
-さらに5秒後までに「金曜日の列の真ん中で、18:00 の横線の上」へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> MonX Y=> Y9
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 11/11''' Message: $'''最後は、予定表の「金曜日の列の真ん中で、18:00 の横線の上」です。
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> FriX Y=> Y18
 SET Out TO $'''SET PlusX TO %PlusX%
