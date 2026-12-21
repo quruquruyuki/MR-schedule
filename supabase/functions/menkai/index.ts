@@ -12,6 +12,7 @@
 //   generate        … その週の予定表を自動で組む（kind: real / report / both）
 //   save_plan       … 予定表を保存（手で直したとき）
 //   appt_mark       … アポを打診したかを月ごとに記録（アポが必要な先は現実用に自動で入れない）
+//   visit_done      … 日報アプリ（Notion Quick）で日報を保存したら、現実用のその訪問を「済」にする（予定になければ足す）
 //
 // iPhoneショートカット用（x-menkai-token が必要）:
 //   POST ?action=reminders … リマインダーを受け取る（毎回まるごと入れ替え）
@@ -802,6 +803,36 @@ Deno.serve(async (req) => {
         if (b.on) asked[m] = String(b.date ?? ymdOf(Date.now())); else delete asked[m];
         must(await sb.from("mk_accounts").update({ extra: { ...(cur.extra ?? {}), appt_asked: asked } }).eq("id", b.id));
         return json({ ok: true, appt_asked: asked });
+      }
+      case "visit_done": {
+        const date = String(b.date ?? "").slice(0, 10) || ymdOf(Date.now());
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "日付がわかりません");
+        // 施設名は「医療」などの法人の種類と空白を外して比べる
+        const key = (x: unknown) => String(x ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").replace(/\s|　/g, "").toLowerCase();
+        const fk = key(b.facility);
+        const accs = must(await sb.from("mk_accounts").select("id,facility,dept,doctor,duration_min")) as Item[];
+        let acc: Item | null = b.account_id ? accs.find((a) => a.id === b.account_id) ?? null : null;
+        const ws = mondayOf(date);
+        const plan = (must(await sb.from("mk_plans").select("items,meta").eq("week_start", ws).eq("kind", "real").maybeSingle()) as Item | null) ?? { items: [], meta: {} };
+        const items: Item[] = plan.items ?? [];
+        let it = items.find((x) => x.date === date && (acc ? x.account_id === acc.id : !!fk && key(x.facility) === fk));
+        if (!it && !acc && fk) {
+          acc = accs.find((a) => key(a.facility) === fk)
+            ?? accs.find((a) => { const k = key(a.facility); return k.length >= 3 && fk.length >= 3 && (k.includes(fk) || fk.includes(k)); }) ?? null;
+          if (acc) it = items.find((x) => x.date === date && x.account_id === acc!.id);
+        }
+        if (!it && !acc) return json({ ok: false, reason: "施設が見つかりません" });
+        let changed = false;
+        if (it) { if (it.status !== "done") { it.status = "done"; changed = true; } }
+        else {
+          const dur = +acc!.duration_min || 15;
+          const st = date === ymdOf(Date.now()) ? Math.max(0, Math.floor((minOf(Date.now()) - dur) / 5) * 5) : 12 * 60;
+          items.push({ date, start: st, end: st + dur, account_id: acc!.id, facility: acc!.facility, dept: acc!.dept, doctor: acc!.doctor, status: "done", source: "nippo" });
+          items.sort((x, y) => (x.date + hhmm(x.start)).localeCompare(y.date + hhmm(y.start)));
+          changed = true;
+        }
+        if (changed) must(await sb.from("mk_plans").upsert({ week_start: ws, kind: "real", items, meta: plan.meta ?? {}, updated_at: new Date().toISOString() }));
+        return json({ ok: true, changed, added: !it, facility: (it ?? acc)!.facility });
       }
       case "parse": {
         const existing = (must(await sb.from("mk_accounts").select("facility,dept,doctor")) as Item[]).map((a) => [a.facility, a.dept, a.doctor].filter(Boolean).join(" "));

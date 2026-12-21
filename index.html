@@ -339,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.21-1";
+const APP_VERSION = "2026.12.21-2";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -567,6 +567,7 @@ function openVisit(i) {
       <button data-a="time">時間を変える</button>
       ${acc ? `<button data-a="acc">得意先の情報を見る</button>` : ""}
       ${acc ? `<button data-a="map">Googleマップで開く</button>` : ""}
+      ${acc && S.mode === "real" ? `<button data-a="nippo">日報を書く（Notion Quick）</button>` : ""}
       <button data-a="del" class="danger">この訪問を消す</button>
     </div>
     <div id="timeBox" class="card hidden"><div class="grid"><label class="f">開始<input class="field" type="time" id="vS" value="${hhmm(it.start)}"></label><label class="f">終了<input class="field" type="time" id="vE" value="${hhmm(it.end)}"></label></div>
@@ -579,6 +580,11 @@ function openVisit(i) {
     if (a === "time") { $("timeBox").classList.remove("hidden"); }
     if (a === "acc") { closeSheet(); openAccount(acc); }
     if (a === "map") window.open(gmapUrl(acc), "_blank");
+    // 施設名を入れた状態でNotion Quickを開く。日報を保存すると、この訪問が「済」になる
+    if (a === "nippo") {
+      const name = String(acc.facility ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").trim();
+      window.open(`https://quruquruyuki.github.io/quick-note/?facility=${encodeURIComponent(name)}&date=${it.date}&acc=${acc.id}`, "_blank");
+    }
   };
   $("vSave").onclick = () => {
     const s = toMin($("vS").value), e = toMin($("vE").value);
