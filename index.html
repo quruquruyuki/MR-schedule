@@ -310,6 +310,7 @@
     <div class="card">
       <h3>カレンダーとリマインダー</h3>
       <div class="muted" id="sCalInfo"></div>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="sGoogle">Googleカレンダーも読む（外すとiPhone（iCloud）のカレンダーだけを見ます）</label>
       <label class="f" style="margin-top:8px">提出用では見ないカレンダー（カンマ区切り）<input class="field" id="sSkipCal"></label>
       <label class="chk"><input type="checkbox" id="sAllDay">終日の予定のうち、休み・研修・出張・学会・会議などの日は組まない（締め切りなどの目印は組みます。上のカレンダーの予定は除く）</label>
       <label class="f" style="margin-top:8px">見るリマインダーのリスト（カンマ区切り。空ならすべて）<input class="field" id="sRemLists"></label>
@@ -377,7 +378,7 @@ async function busy(btn, label, fn) {
 }
 
 // ===== 状態 =====
-const S = { accounts: [], settings: {}, calendars: 0, icloud: null, icloudError: "", week: null, weekStart: null, mode: "real" };
+const S = { accounts: [], settings: {}, calendars: 0, googleOn: true, icloud: null, icloudError: "", week: null, weekStart: null, mode: "real" };
 
 // ===== 画面の切り替え =====
 function showLogin() { $("login").classList.remove("hidden"); $("app").classList.add("hidden"); }
@@ -410,7 +411,7 @@ async function start() {
 }
 async function loadBase() {
   const d = await api({ action: "load" });
-  S.accounts = d.accounts; S.settings = d.settings; S.calendars = d.calendars; S.icloud = d.icloud ?? null; S.icloudError = d.icloud_error ?? "";
+  S.accounts = d.accounts; S.settings = d.settings; S.calendars = d.calendars; S.icloud = d.icloud ?? null; S.googleOn = d.google_on !== false; S.icloudError = d.icloud_error ?? "";
 }
 async function loadWeek() {
   S.week = await api({ action: "week", date: S.weekStart });
@@ -1142,12 +1143,13 @@ function renderSettings() {
   $("sSpeed").value = s.travel?.speed_kmh ?? 22; $("sPark").value = s.travel?.park_min ?? 5;
   $("sSkipCal").value = (s.calendars?.skip_report ?? []).join(", ");
   $("sAllDay").checked = s.calendars?.all_day_blocks !== false;
+  $("sGoogle").checked = s.calendars?.google !== false;
   $("sRemLists").value = (s.reminders?.lists ?? []).join(", ");
   $("sRemMin").value = s.reminders?.block_min ?? 15;
   const cals = [...new Set((S.week?.events ?? []).map((e) => e.cal))];
   const parts = [];
   if (S.icloud) parts.push(S.icloudError ? `iPhone（iCloud）のカレンダー：読めません（${S.icloudError}）` : `iPhone（iCloud）のカレンダー：${S.icloud.length ? S.icloud.join("、") : "なし"}`);
-  if (S.calendars || !S.icloud) parts.push(`Googleカレンダー：${S.calendars} 件`);
+  if (S.calendars || !S.icloud) parts.push(S.googleOn ? `Googleカレンダー：${S.calendars} 件` : `Googleカレンダー：読まない設定`);
   $("sCalInfo").textContent = `つながっているカレンダー　${parts.join("／")}${cals.length ? `（この週に予定があるもの：${cals.join("、")}）` : ""}`;
 }
 const splitList = (v) => v.split(/[,、，]/).map((x) => x.trim()).filter(Boolean);
@@ -1158,12 +1160,12 @@ $("saveSet").onclick = () => busy($("saveSet"), "保存中…", async () => {
     work: { start: $("sWorkS").value || "09:00", end: $("sWorkE").value || "19:00", days: [...document.querySelectorAll("#sDays input:checked")].map((el) => +el.dataset.wd) },
     plan: { visit_start: $("sVisitS").value || "12:00", real_max: +$("sRealMax").value || 5, evening_count: $("sEveN").value === "" ? 2 : +$("sEveN").value, evening_from: $("sEveFrom").value || "17:00", report_per_day: +$("sRepN").value || 8, buffer_min: +$("sBuf").value || 0, wait_max: +$("sWait").value || 30 },
     travel: { ...(s.travel ?? {}), speed_kmh: +$("sSpeed").value || 22, park_min: +$("sPark").value || 0 },
-    calendars: { ...(s.calendars ?? {}), skip_report: splitList($("sSkipCal").value), all_day_blocks: $("sAllDay").checked },
+    calendars: { ...(s.calendars ?? {}), skip_report: splitList($("sSkipCal").value), all_day_blocks: $("sAllDay").checked, google: $("sGoogle").checked },
     reminders: { lists: splitList($("sRemLists").value), block_min: +$("sRemMin").value || 0 },
   };
   if (settings.office.address !== (s.office?.address ?? "")) { settings.office.lat = null; settings.office.lng = null; }
   const d = await api({ action: "save_settings", settings });
-  S.settings = d.settings; renderSettings(); $("setErr").textContent = "";
+  S.settings = d.settings; S.googleOn = d.settings?.calendars?.google !== false; renderSettings(); $("setErr").textContent = "";
   toast(d.settings.office?.address && !d.settings.office?.lat ? "保存しました（営業所の住所から位置を取れませんでした）" : "保存しました");
 });
 $("logout").onclick = async () => { await sb.auth.signOut(); showLogin(); };

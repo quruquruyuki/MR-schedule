@@ -286,30 +286,39 @@ async function icloudEvents(from: string, to: string) {
   const use = pick.length ? cals.filter((c) => pick.includes(c.name)) : cals;
   if (pick.length) for (const n of pick) if (!cals.some((c) => c.name === n)) errors.push(`iCloud: 「${n}」というカレンダーが見つかりません`);
   const body = `<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${davTime(msOf(from) - 864e5)}" end="${davTime(msOf(to) + 2 * 864e5)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
+  const counts: Record<string, number> = {};
   await Promise.all(use.map(async (c) => {
     try {
       const r = await dav(c.url, "REPORT", "1", body);
       const ics = xmlAll(r.text, "calendar-data").map(xmlDecode).join("\n");
-      events.push(...expandIcs(ics, c.name, from, to));
+      const got = expandIcs(ics, c.name, from, to);
+      counts[c.name] = got.length;
+      events.push(...got);
     } catch (e) { errors.push(`iCloud「${c.name}」: ${e instanceof Error ? e.message : e}`); }
   }));
+  // 中身は出さず、カレンダーごとの件数だけ残す（読めているかの確認用）
+  console.log(JSON.stringify({ icloud_events: counts, from, to }));
   return { events, errors, names: use.map((c) => c.name) };
 }
 
-async function calendarEvents(from: string, to: string) {
+// Googleカレンダーは設定（calendars.google が false なら読まない）で止められる
+async function calendarEvents(from: string, to: string, useGoogle = true) {
   const events: Ev[] = []; const errors: string[] = [];
-  if (hasIcloud()) {
-    const ic = await icloudEvents(from, to);
-    events.push(...ic.events); errors.push(...ic.errors);
-  }
-  await Promise.all(icsUrls().map(async (u, i) => {
+  await Promise.all([
+    (async () => {
+      if (!hasIcloud()) return;
+      const ic = await icloudEvents(from, to);
+      events.push(...ic.events); errors.push(...ic.errors);
+    })(),
+    ...(useGoogle ? icsUrls() : []).map(async (u, i) => {
     try {
       const r = await fetch(u); if (!r.ok) { errors.push(`カレンダー${i + 1}: 読めません (${r.status})`); return; }
       const t = await r.text();
       const cal = (t.match(/X-WR-CALNAME:(.*)/) || [])[1]?.trim() || `カレンダー${i + 1}`;
       events.push(...expandIcs(t, cal, from, to));
     } catch (e) { errors.push(`カレンダー${i + 1}: ${e}`); }
-  }));
+    }),
+  ]);
   return { events, errors };
 }
 const HOLIDAY_ICS = "https://calendar.google.com/calendar/ical/ja.japanese%23holiday%40group.v.calendar.google.com/public/basic.ics";
@@ -414,8 +423,9 @@ const isClinic = (a: any) => a.facility_type ? a.facility_type === "clinic" : !/
 
 async function buildWeek(weekStart: string) {
   const to = addDays(weekStart, 6);
-  const [s, cal, hol, rem] = await Promise.all([
-    settings(), calendarEvents(weekStart, to), holidays(weekStart, to),
+  const s = await settings();
+  const [cal, hol, rem] = await Promise.all([
+    calendarEvents(weekStart, to, s.calendars?.google !== false), holidays(weekStart, to),
     sb.from("mk_reminders").select("title,due_at,all_day,list_name"),
   ]);
   const lists: string[] = s.reminders?.lists ?? [];
@@ -905,7 +915,7 @@ Deno.serve(async (req) => {
           try { const pick = icloudPick(); const cs = await icloudCalendars(); icloud = cs.map((c) => c.name).filter((n) => !pick.length || pick.includes(n)); }
           catch (e) { icloud = []; icloudError = e instanceof Error ? e.message : String(e); }
         }
-        return json({ accounts: all, settings: s, calendars: icsUrls().length, icloud, icloud_error: icloudError });
+        return json({ accounts: all, settings: s, calendars: icsUrls().length, google_on: s.calendars?.google !== false, icloud, icloud_error: icloudError });
       }
       case "save_account": return json({ id: await saveAccount(b.account) });
       case "delete_account": must(await sb.from("mk_accounts").delete().eq("id", b.id)); return json({ ok: true });
