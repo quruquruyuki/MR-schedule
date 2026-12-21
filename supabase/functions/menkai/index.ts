@@ -338,11 +338,14 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
 
   // これまでの訪問（現実用の予定表）から、最後に行った日を出す
   const past = must(await sb.from("mk_plans").select("week_start,items").eq("kind", "real").lt("week_start", weekStart).order("week_start", { ascending: false }).limit(12)) as Item[];
+  // 「行った」と数えるのは「済」にした訪問だけ。今日以降の予定（まだ済にできない分）は、これから行く分として数える
+  const today = ymdOf(Date.now());
+  const counts = (it: Item) => !!it.account_id && (it.status === "done" || (it.status !== "skip" && it.date >= today));
   const last: Record<string, string> = {};
-  for (const p of past) for (const it of p.items ?? []) if (it.account_id && it.status !== "skip" && (!last[it.account_id] || it.date > last[it.account_id])) last[it.account_id] = it.date;
-  const pastItems: Item[] = past.flatMap((p) => (p.items ?? []).filter((it: Item) => it.account_id && it.status !== "skip"));
+  for (const p of past) for (const it of p.items ?? []) if (counts(it) && (!last[it.account_id] || it.date > last[it.account_id])) last[it.account_id] = it.date;
+  const pastItems: Item[] = past.flatMap((p) => (p.items ?? []).filter(counts));
 
-  // どれだけ行く必要があるか（数字が大きいほど急ぐ）。予定に組んだ訪問を「行った」と数える
+  // どれだけ行く必要があるか（数字が大きいほど急ぐ）。「済」にした訪問を「行った」と数える
   // ・月1回以上の先：暦の月ごとに回数を守る。その月にもう回数分組んでいれば入れない。月末が近いほど急ぐ
   // ・月1回未満の先（0.5＝2か月に1回など）：前回の訪問からの日数で決める
   // ・優先度「低」の先は、月に何回が1以上でも2か月に1回として扱う（高は回数を必ず守る＝いちばん先に組む）
@@ -351,12 +354,12 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
     const pm = pmOf(a);
     const interval = 30 / pm;
     let lastD = last[a.id] ?? "";
-    for (const it of now) if (it.account_id === a.id && it.status !== "skip" && it.date < d && it.date > lastD) lastD = it.date;
+    for (const it of now) if (it.account_id === a.id && counts(it) && it.date < d && it.date > lastD) lastD = it.date;
     const since = lastD ? daysBetween(lastD, d) : interval * 1.5;
     if (pm < 1) return { due: since / interval, full: since / interval < 0.6 };
     const ym = d.slice(0, 7);
     const target = Math.round(pm);
-    const cnt = [...pastItems, ...now].filter((it) => it.account_id === a.id && it.status !== "skip" && String(it.date).startsWith(ym)).length;
+    const cnt = [...pastItems, ...now.filter(counts)].filter((it) => it.account_id === a.id && String(it.date).startsWith(ym)).length;
     const need = target - cnt;
     if (need <= 0) return { due: 0, full: true };
     // 同じ先へ続けて行かないように、間隔の半分はあける
