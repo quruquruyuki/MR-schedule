@@ -339,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.18-9";
+const APP_VERSION = "2026.12.21-1";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -551,6 +551,11 @@ async function toggleOff(d) {
 }
 
 // 訪問をタップしたとき
+// Googleマップで施設を開く（施設名＋住所で探す。法人の種類「医療」などは外す。住所がなければ施設名だけ）
+function gmapUrl(a) {
+  const name = String(a?.facility ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").trim();
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([name, a?.address ?? ""].join(" ").trim())}`;
+}
 function openVisit(i) {
   const it = items()[i]; if (!it) return;
   const acc = S.accounts.find((a) => a.id === it.account_id);
@@ -561,7 +566,7 @@ function openVisit(i) {
       <button data-a="skip">${it.status === "skip" ? "「行けなかった」を外す" : "行けなかった"}</button>` : ""}
       <button data-a="time">時間を変える</button>
       ${acc ? `<button data-a="acc">得意先の情報を見る</button>` : ""}
-      ${acc?.address ? `<button data-a="map">地図で開く</button>` : ""}
+      ${acc ? `<button data-a="map">Googleマップで開く</button>` : ""}
       <button data-a="del" class="danger">この訪問を消す</button>
     </div>
     <div id="timeBox" class="card hidden"><div class="grid"><label class="f">開始<input class="field" type="time" id="vS" value="${hhmm(it.start)}"></label><label class="f">終了<input class="field" type="time" id="vE" value="${hhmm(it.end)}"></label></div>
@@ -573,7 +578,7 @@ function openVisit(i) {
     if (a === "del") { if (!confirm("この訪問を消しますか？")) return; items().splice(i, 1); closeSheet(); savePlan(); }
     if (a === "time") { $("timeBox").classList.remove("hidden"); }
     if (a === "acc") { closeSheet(); openAccount(acc); }
-    if (a === "map") window.open(`https://maps.apple.com/?q=${encodeURIComponent(acc.facility)}&address=${encodeURIComponent(acc.address)}`, "_blank");
+    if (a === "map") window.open(gmapUrl(acc), "_blank");
   };
   $("vSave").onclick = () => {
     const s = toMin($("vS").value), e = toMin($("vE").value);
@@ -794,7 +799,7 @@ function renderAppt() {
 function openAccount(a) {
   const x = a ?? { facility: "", dept: "", doctor: "", address: "", per_month: 2, priority: 2, duration_min: 15, appt_required: false, note: "", active: true, rules: [] };
   let rules = (x.rules ?? []).map((r) => ({ weekday: r.weekday, start: hhmm(r.start_min), end: hhmm(r.end_min), weeks: r.weeks ?? "", kind: r.kind }));
-  sheet(`<div class="sheet-h"><h2>${a ? "得意先を編集" : "得意先を追加"}</h2><button class="btn small" data-close>閉じる</button></div>
+  sheet(`<div class="sheet-h"><h2>${a ? "得意先を編集" : "得意先を追加"}</h2><div style="display:flex;gap:6px">${a ? `<a class="btn small" href="${gmapUrl(a)}" target="_blank" rel="noopener">地図</a>` : ""}<button class="btn small" data-close>閉じる</button></div></div>
     <div class="card"><div class="grid">
       <label class="f full">施設名<input class="field" id="aF" value="${esc(x.facility)}"></label>
       <label class="f">診療科<input class="field" id="aD" value="${esc(x.dept)}"></label>
