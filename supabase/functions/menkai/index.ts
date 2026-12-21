@@ -340,6 +340,28 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
   const past = must(await sb.from("mk_plans").select("week_start,items").eq("kind", "real").lt("week_start", weekStart).order("week_start", { ascending: false }).limit(12)) as Item[];
   const last: Record<string, string> = {};
   for (const p of past) for (const it of p.items ?? []) if (it.account_id && it.status !== "skip" && (!last[it.account_id] || it.date > last[it.account_id])) last[it.account_id] = it.date;
+  const pastItems: Item[] = past.flatMap((p) => (p.items ?? []).filter((it: Item) => it.account_id && it.status !== "skip"));
+
+  // どれだけ行く必要があるか（数字が大きいほど急ぐ）。予定に組んだ訪問を「行った」と数える
+  // ・月1回以上の先：暦の月ごとに回数を守る。その月にもう回数分組んでいれば入れない。月末が近いほど急ぐ
+  // ・月1回未満の先（0.5＝2か月に1回など）：前回の訪問からの日数で決める
+  const dueOf = (a: Item, d: string, now: Item[]): { due: number; full: boolean } => {
+    const pm = Math.max(0.25, +a.per_month || 1);
+    const interval = 30 / pm;
+    let lastD = last[a.id] ?? "";
+    for (const it of now) if (it.account_id === a.id && it.status !== "skip" && it.date < d && it.date > lastD) lastD = it.date;
+    const since = lastD ? daysBetween(lastD, d) : interval * 1.5;
+    if (pm < 1) return { due: since / interval, full: since / interval < 0.6 };
+    const ym = d.slice(0, 7);
+    const target = Math.round(pm);
+    const cnt = [...pastItems, ...now].filter((it) => it.account_id === a.id && it.status !== "skip" && String(it.date).startsWith(ym)).length;
+    const need = target - cnt;
+    if (need <= 0) return { due: 0, full: true };
+    // 同じ先へ続けて行かないように、間隔の半分はあける
+    if (lastD && since < interval * 0.5) return { due: 0, full: true };
+    const dim = daysInMonth(d), left = dim - +d.slice(8, 10) + 1;
+    return { due: (need / target) * (dim / Math.max(1, left)) * Math.min(1.5, Math.max(0.6, since / interval)), full: false };
+  };
 
   // その週に今ある予定表（組み直しのとき、残す分）
   const existing = (must(await sb.from("mk_plans").select("items").eq("week_start", weekStart).eq("kind", kind).maybeSingle()) as Item | null)?.items ?? [];
@@ -393,10 +415,8 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
         for (const a of accs) {
           // アポが必要な先は、アポが取れてから手で入れる（自動では組まない）
           if (a.appt_required || zero(a) || used.has(a.id) || (weekCount[a.id] ?? 0) >= perWeekMax(a) || blockedClinic(a)) continue;
-          const interval = 30 / Math.max(0.25, +a.per_month || 1);
-          const since = last[a.id] ? daysBetween(last[a.id], d) : interval * 1.5;
-          const due = since / interval;
-          if (due < 0.6) continue; // 前回から日が浅い
+          const { due, full } = dueOf(a, d, items);
+          if (full) continue; // 今月はもう回数分組んだ／前回から日が浅い
           const go = travelMin(loc, a, tr);
           const dur = +a.duration_min || 15;
           for (const w of windowsFor(a, d, visitWork)) {
@@ -444,9 +464,9 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
       const busy = (): Block[] => [...blocks, ...day.map((x) => ({ start: x.start - 10, end: x.end + 10, title: "" }))];
       const cands = accs.filter((a) => !used.has(a.id))
         .map((a) => {
-          const interval = 30 / Math.max(0.25, +a.per_month || 1);
-          const since = last[a.id] ? daysBetween(last[a.id], d) : interval * 1.5;
-          return { a, score: (since / interval) * prioW(+a.priority) - (weekCount[a.id] ?? 0) };
+          // 提出用は1日の件数を埋めるので、回数を満たした先も入れてよい（ただし後回し）
+          const { due, full } = dueOf(a, d, realPlan);
+          return { a, score: (full ? -1 : due) * prioW(+a.priority) - (weekCount[a.id] ?? 0) };
         }).sort((x, y) => y.score - x.score);
       for (const { a } of cands) {
         if (day.length >= target) break;
