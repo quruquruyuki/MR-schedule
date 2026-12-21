@@ -258,8 +258,18 @@ LOOP FOREACH Row IN Plan
     WAIT 0.3
     MouseAndKeyboard.SendMouseClick.Click ClickType: MouseAndKeyboard.MouseClickType.LeftButtonDown MillisecondsDelay: 0
     WAIT 0.3
-    MouseAndKeyboard.MoveMouse X: RowX - 40 Y: RowY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Animated
-    MouseAndKeyboard.MoveMouse X: DropX Y: DropY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Animated
+    # ドラッグは少しずつ動かす（一気に飛ぶとドラッグと見なされないことがある）
+    MouseAndKeyboard.MoveMouse X: RowX - 40 Y: RowY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.3
+    SET MidX TO (RowX + DropX) / 2
+    SET MidY TO (RowY + DropY) / 2
+    Variables.TruncateNumber.GetIntegerPart Number: MidX Result=> MidX
+    Variables.TruncateNumber.GetIntegerPart Number: MidY Result=> MidY
+    MouseAndKeyboard.MoveMouse X: MidX Y: MidY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.3
+    MouseAndKeyboard.MoveMouse X: DropX - 10 Y: DropY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.3
+    MouseAndKeyboard.MoveMouse X: DropX Y: DropY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
     WAIT 0.5
     MouseAndKeyboard.SendMouseClick.Click ClickType: MouseAndKeyboard.MouseClickType.LeftButtonUp MillisecondsDelay: 0
     WAIT 3
