@@ -24,38 +24,38 @@ Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 1/9''' Message:
 
 OKを押したら5秒以内に、マウスを「フィルタ ＋」のボタンの上に置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> PlusX Y=> PlusY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> PlusX MousePosY=> PlusY
 MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: PlusX Y: PlusY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
 WAIT 2
 Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 2/9''' Message: $'''「フィルタを適用」の画面が開いたはずです。
 
 OKのあと5秒以内に、マウスを左の項目のプルダウン（「--なし--」）の上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> FieldX Y=> FieldY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> FieldX MousePosY=> FieldY
 Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 3/9''' Message: $'''次は、真ん中の条件のプルダウン（「次に等しい」）です。
 
 OKのあと5秒以内に、マウスをその上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> OpX Y=> OpY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> OpX MousePosY=> OpY
 Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 4/9''' Message: $'''次は、右の文字を入れる欄です。
 
 OKのあと5秒以内に、マウスをその上に置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> TextX Y=> TextY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> TextX MousePosY=> TextY
 Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 5/9''' Message: $'''次は「追加」ボタン、そのあと「適用」ボタンです。
 
 OKのあと5秒以内に「追加」の上へ。さらに5秒後までに「適用」の上へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> AddX Y=> AddY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> AddX MousePosY=> AddY
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> ApplyX Y=> ApplyY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> ApplyX MousePosY=> ApplyY
 Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/9''' Message: $'''ここで一度、手で操作してください。
 1) 「フィルタを適用」の画面で「施設/医師 ▶ 施設/医師名」「次を含む」「あしほ総合」を入れて 追加 → 適用
 2) 施設が1件だけ一番上に出たら、OKを押す
 
 OKのあと5秒以内に、そのカードの右上のマークの上にマウスを置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> MarkX Y=> MarkY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> MarkX MousePosY=> MarkY
 Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 7/9''' Message: $'''もう一度、手で操作してください。
 1) マークを押して先生の一覧にする
 2) 「フィルタ ＋」で「施設/医師 ▶ 施設/医師名」「次を含む」「大川」→ 追加 → 適用
@@ -65,17 +65,17 @@ OKのあと5秒以内に「先生の名前の文字」の上へ。
 さらに5秒後までに、そのフィルタの「×」の上へ。
 さらに5秒後までに、ビューの右の「⬆」の上へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> RowX Y=> RowY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> RowX MousePosY=> RowY
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> DelX Y=> DelY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> DelX MousePosY=> DelY
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> UpX Y=> UpY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> UpX MousePosY=> UpY
 Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 8/9''' Message: $'''予定表のスクロールを合わせます。
 
 OKのあと5秒以内に、予定表のいちばん左の時刻の列（「9:00」などが書いてある細い列）の空いているところにマウスを置いてください。
 そこをクリックしてから、キーで一番上までスクロールします。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> GutterX Y=> GutterY
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> GutterX MousePosY=> GutterY
 MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: GutterX Y: GutterY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
 MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: $'''{Home}''' DelayBetweenKeystrokes: 20 SendTextAsHardwareKeys: False
 WAIT 1
@@ -101,9 +101,9 @@ Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 9/9''' Message:
 OKのあと5秒以内に「月曜日の列の真ん中で、9:00 の横線の上」へ。
 さらに5秒後までに「金曜日の列の真ん中で、18:00 の横線の上」へ移してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> MonX Y=> Y9
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> MonX MousePosY=> Y9
 WAIT 5
-MouseAndKeyboard.GetCursorPosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen X=> FriX Y=> Y18
+MouseAndKeyboard.GetMousePosition RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MousePosX=> FriX MousePosY=> Y18
 SET Out TO $'''SET PlusX TO %PlusX%
 SET PlusY TO %PlusY%
 SET FieldX TO %FieldX%
