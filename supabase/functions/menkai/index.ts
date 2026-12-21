@@ -198,7 +198,8 @@ function expandIcs(text: string, cal: string, from: string, to: string): Ev[] {
 // Apple ID と App用パスワード（https://account.apple.com で作る）を Secrets に入れると使われる
 const ICLOUD_ROOT = "https://caldav.icloud.com/";
 const icloudUser = () => env("ICLOUD_USERNAME", "ICLOUD_APPLE_ID", "ICLOUD_ID");
-const icloudPass = () => env("ICLOUD_APP_PASSWORD", "ICLOUD_PASSWORD").replace(/\s/g, "");
+// App用パスワードは英小文字だけなので、iPhoneで先頭が大文字になったり空白が入ったりしても直して使う
+const icloudPass = () => env("ICLOUD_APP_PASSWORD", "ICLOUD_PASSWORD").replace(/\s/g, "").toLowerCase();
 const hasIcloud = () => !!(icloudUser() && icloudPass());
 const icloudPick = () => env("ICLOUD_CALENDARS").split(/[,、，]/).map((x) => x.trim()).filter(Boolean);
 const xmlDecode = (t: string) => t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -216,12 +217,21 @@ async function dav(url: string, method: string, depth: string, body: string): Pr
   for (let i = 0; i < 5; i++) {
     const r = await fetch(url, {
       method, redirect: "manual",
-      headers: { Authorization: auth, Depth: depth, "Content-Type": "application/xml; charset=utf-8" }, body,
+      headers: { Authorization: auth, Depth: depth, "Content-Type": "application/xml; charset=utf-8", "User-Agent": "MR-schedule/1.0 (CalDAV)" }, body,
     });
     const loc = r.headers.get("location");
     if (r.status >= 300 && r.status < 400 && loc) { await r.body?.cancel(); url = new URL(loc, url).href; continue; }
     const text = await r.text();
-    if (r.status === 401 || r.status === 403) throw new Error("iCloudにログインできません。Apple IDとApp用パスワードを確かめてください");
+    if (r.status === 401 || r.status === 403) {
+      // 値そのものは出さず、形だけ確かめて理由を返す（ログにも形だけ残す）
+      const u = icloudUser(), p = icloudPass();
+      const shapeOk = /^[a-z]{4}-?[a-z]{4}-?[a-z]{4}-?[a-z]{4}$/.test(p);
+      console.log(JSON.stringify({ icloud_auth_fail: r.status, host: new URL(url).host, email_like: u.includes("@"), pass_len: p.length, pass_shape_ok: shapeOk, www_auth: r.headers.get("www-authenticate") }));
+      const hints: string[] = [];
+      if (!u.includes("@")) hints.push("Apple IDはメールアドレスで入れてください");
+      if (!shapeOk) hints.push(`App用パスワードの形（英小文字16文字。xxxx-xxxx-xxxx-xxxx）になっていません（今は${p.length}文字）`);
+      throw new Error(`iCloudにログインできません（${r.status}）。${hints.length ? hints.join("。") : "Apple IDかApp用パスワードが違います"}`);
+    }
     if (r.status >= 400) throw new Error(`iCloudの応答エラー (${r.status})`);
     return { status: r.status, text, url };
   }
