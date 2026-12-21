@@ -339,7 +339,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.21-2";
+const APP_VERSION = "2026.12.21-3";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -396,6 +396,15 @@ async function start() {
   $("ver").textContent = "MR schedule " + APP_VERSION;
   const t = todayYmd(); const wd = parseYmd(t).getDay();
   S.weekStart = mondayOf(wd === 0 || wd === 6 ? addDays(t, 2) : t); // 週末は次の週を出す
+  // 日報アプリ（Notion Quick）から ?date=YYYY-MM-DD で開いたときは、その日の週の現実用を出す
+  try {
+    const q = new URLSearchParams(location.search).get("date") || "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q)) {
+      S.weekStart = mondayOf(q); S.mode = "real";
+      document.querySelectorAll("[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === "real"));
+    }
+    if (location.search) history.replaceState(null, "", location.pathname);
+  } catch {}
   $("days").innerHTML = `<div class="empty"><span class="spin"></span> 読み込み中…</div>`;
   try { await loadBase(); await loadWeek(); } catch (e) { $("days").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
