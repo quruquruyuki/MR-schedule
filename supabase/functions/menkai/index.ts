@@ -19,6 +19,8 @@
 //
 // Secrets: ALLOWED_EMAIL / ANTHROPIC_API_KEY（ほかのアプリと共用）
 //          MENKAI_GCAL_ICS_URL（GoogleカレンダーのiCal非公開URL、カンマ区切り）/ MENKAI_SHORTCUT_TOKEN
+//          ICLOUD_USERNAME / ICLOUD_APP_PASSWORD（iPhoneのカレンダー＝iCloudをCalDAVで読む。App用パスワード）
+//          ICLOUD_CALENDARS（任意：読むiCloudカレンダー名をカンマ区切りで。空ならすべて）
 // AIモデル: 共通設定 app_settings の menkai/parse_model
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -192,8 +194,95 @@ function expandIcs(text: string, cal: string, from: string, to: string): Ev[] {
   }
   return out;
 }
+// ───────────── iCloud（iPhoneのカレンダー）をCalDAVで読む ─────────────
+// Apple ID と App用パスワード（https://account.apple.com で作る）を Secrets に入れると使われる
+const ICLOUD_ROOT = "https://caldav.icloud.com/";
+const icloudUser = () => env("ICLOUD_USERNAME", "ICLOUD_APPLE_ID", "ICLOUD_ID");
+const icloudPass = () => env("ICLOUD_APP_PASSWORD", "ICLOUD_PASSWORD").replace(/\s/g, "");
+const hasIcloud = () => !!(icloudUser() && icloudPass());
+const icloudPick = () => env("ICLOUD_CALENDARS").split(/[,、，]/).map((x) => x.trim()).filter(Boolean);
+const xmlDecode = (t: string) => t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+  .replace(/&amp;/g, "&");
+// 名前空間の接頭辞（d: / D: / なし）に関係なくタグを拾う
+const xmlAll = (x: string, tag: string) => [...x.matchAll(new RegExp(`<(?:[\\w-]+:)?${tag}(?=[\\s/>])[^>]*?(?:/>|>([\\s\\S]*?)</(?:[\\w-]+:)?${tag}>)`, "g"))].map((m) => m[1] ?? "");
+const xmlOne = (x: string, tag: string) => xmlAll(x, tag)[0];
+let icloudCache: { at: number; user: string; cals: { url: string; name: string }[] } | null = null;
+
+async function dav(url: string, method: string, depth: string, body: string): Promise<{ status: number; text: string; url: string }> {
+  const auth = "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode(`${icloudUser()}:${icloudPass()}`)));
+  // 転送先でも認証を付け直したいので、リダイレクトは自分でたどる
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(url, {
+      method, redirect: "manual",
+      headers: { Authorization: auth, Depth: depth, "Content-Type": "application/xml; charset=utf-8" }, body,
+    });
+    const loc = r.headers.get("location");
+    if (r.status >= 300 && r.status < 400 && loc) { await r.body?.cancel(); url = new URL(loc, url).href; continue; }
+    const text = await r.text();
+    if (r.status === 401 || r.status === 403) throw new Error("iCloudにログインできません。Apple IDとApp用パスワードを確かめてください");
+    if (r.status >= 400) throw new Error(`iCloudの応答エラー (${r.status})`);
+    return { status: r.status, text, url };
+  }
+  throw new Error("iCloudの転送が多すぎます");
+}
+
+async function icloudCalendars() {
+  if (icloudCache && icloudCache.user === icloudUser() && Date.now() - icloudCache.at < 30 * 60e3) return icloudCache.cals;
+  // 1) ログインした人の principal を探す
+  const p1 = await dav(ICLOUD_ROOT, "PROPFIND", "0",
+    `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>`);
+  const principal = xmlOne(xmlOne(p1.text, "current-user-principal") ?? "", "href")?.trim();
+  if (!principal) throw new Error("iCloudのアカウント情報が読めません");
+  // 2) カレンダーの置き場所（calendar-home-set）
+  const p2 = await dav(new URL(principal, p1.url).href, "PROPFIND", "0",
+    `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>`);
+  const home = xmlOne(xmlOne(p2.text, "calendar-home-set") ?? "", "href")?.trim();
+  if (!home) throw new Error("iCloudのカレンダーの場所が読めません");
+  const homeUrl = new URL(home, p2.url).href;
+  // 3) カレンダーの一覧（予定を入れられるものだけ。リマインダー用は除く）
+  const p3 = await dav(homeUrl, "PROPFIND", "1",
+    `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:displayname/><d:resourcetype/><c:supported-calendar-component-set/></d:prop></d:propfind>`);
+  const cals: { url: string; name: string }[] = [];
+  for (const resp of xmlAll(p3.text, "response")) {
+    const rt = xmlOne(resp, "resourcetype") ?? "";
+    if (!/<(?:[\w-]+:)?calendar(?=[\s/>])/.test(rt)) continue;
+    const comps = xmlOne(resp, "supported-calendar-component-set");
+    if (comps && !/name=["']VEVENT["']/i.test(comps)) continue;
+    const href = xmlOne(resp, "href")?.trim(); if (!href) continue;
+    const name = xmlDecode(xmlOne(resp, "displayname") ?? "").trim() || "iCloud";
+    cals.push({ url: new URL(href, homeUrl).href, name });
+  }
+  icloudCache = { at: Date.now(), user: icloudUser(), cals };
+  return cals;
+}
+
+const davTime = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+async function icloudEvents(from: string, to: string) {
+  const events: Ev[] = []; const errors: string[] = [];
+  let cals: { url: string; name: string }[];
+  try { cals = await icloudCalendars(); } catch (e) { return { events, errors: [`iCloud: ${e instanceof Error ? e.message : e}`], names: [] as string[] }; }
+  const pick = icloudPick();
+  const use = pick.length ? cals.filter((c) => pick.includes(c.name)) : cals;
+  if (pick.length) for (const n of pick) if (!cals.some((c) => c.name === n)) errors.push(`iCloud: 「${n}」というカレンダーが見つかりません`);
+  const body = `<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${davTime(msOf(from) - 864e5)}" end="${davTime(msOf(to) + 2 * 864e5)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
+  await Promise.all(use.map(async (c) => {
+    try {
+      const r = await dav(c.url, "REPORT", "1", body);
+      const ics = xmlAll(r.text, "calendar-data").map(xmlDecode).join("\n");
+      events.push(...expandIcs(ics, c.name, from, to));
+    } catch (e) { errors.push(`iCloud「${c.name}」: ${e instanceof Error ? e.message : e}`); }
+  }));
+  return { events, errors, names: use.map((c) => c.name) };
+}
+
 async function calendarEvents(from: string, to: string) {
   const events: Ev[] = []; const errors: string[] = [];
+  if (hasIcloud()) {
+    const ic = await icloudEvents(from, to);
+    events.push(...ic.events); errors.push(...ic.errors);
+  }
   await Promise.all(icsUrls().map(async (u, i) => {
     try {
       const r = await fetch(u); if (!r.ok) { errors.push(`カレンダー${i + 1}: 読めません (${r.status})`); return; }
@@ -792,7 +881,12 @@ Deno.serve(async (req) => {
         ]);
         const all = must(accs) as Item[]; const rr = must(rules) as Item[];
         for (const a of all) a.rules = rr.filter((r) => r.account_id === a.id);
-        return json({ accounts: all, settings: s, calendars: icsUrls().length });
+        let icloud: string[] | null = null; let icloudError = "";
+        if (hasIcloud()) {
+          try { const pick = icloudPick(); const cs = await icloudCalendars(); icloud = cs.map((c) => c.name).filter((n) => !pick.length || pick.includes(n)); }
+          catch (e) { icloud = []; icloudError = e instanceof Error ? e.message : String(e); }
+        }
+        return json({ accounts: all, settings: s, calendars: icsUrls().length, icloud, icloud_error: icloudError });
       }
       case "save_account": return json({ id: await saveAccount(b.account) });
       case "delete_account": must(await sb.from("mk_accounts").delete().eq("id", b.id)); return json({ ok: true });

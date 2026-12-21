@@ -1,6 +1,6 @@
 # MR schedule（面会ルール帳）
 
-得意先ごとの面会ルール（会える曜日・時間）と、Googleカレンダー・Appleリマインダーの予定から、週の訪問予定を自動で組むアプリ。会社のPCとスマホの両方で使う。
+得意先ごとの面会ルール（会える曜日・時間）と、iPhone（iCloud）またはGoogleのカレンダー・Appleリマインダーの予定から、週の訪問予定を自動で組むアプリ。会社のPCとスマホの両方で使う。
 
 - **現実用**：移動時間（営業所から車）と面会できる時間から、無理なく回れる件数で組む。1日の上限は設定で変えられる
 - **提出用**：週の初めに会社へ出す計画表。現実用の訪問をそのまま含めて、1日の件数（標準8件）まで足す。Excelで書き出せる
@@ -10,7 +10,7 @@
 ## 予定の組み方
 
 - 勤務時間 9:00〜19:00、月〜金。祝日（Googleの「日本の祝日」）は組まない
-- Googleカレンダー（5つ）の予定の時間は空ける。「プライベートG」は提出用では見ない。終日の予定がある日は組まない（プライベートGの終日予定は除く）
+- カレンダー（iPhone＝iCloudのもの、Googleのもの）の予定の時間は空ける。「プライベートG」は提出用では見ない。終日の予定がある日は組まない（プライベートGの終日予定は除く）
 - リマインダーは「リマインダー」「定期」のリストの、勤務時間中の時刻つきのものだけ15分空ける
 - 移動時間は、2点間の距離（直線×1.35）÷ 平均22km/時 ＋ 駐車5分。住所の位置は国土地理院の住所検索（無料）
 - 得意先は「月に何回行きたいか」と前回の訪問日から、行く必要の高い順に選ぶ（優先度で重みづけ）
@@ -21,6 +21,7 @@
 - 画面：`index.html`（GitHub Pages）
 - Edge Function：`supabase/functions/menkai`（quruquruyuki's Project。関数名は旧名の menkai のまま）
   - Secrets：ALLOWED_EMAIL / ANTHROPIC_API_KEY（ほかのアプリと共用）、MENKAI_GCAL_ICS_URL（GoogleカレンダーのiCal非公開URL、カンマ区切り）、MENKAI_SHORTCUT_TOKEN（iPhoneショートカットの合言葉）
+  - iPhoneのカレンダー（iCloud）：ICLOUD_USERNAME（Apple ID）と ICLOUD_APP_PASSWORD（App用パスワード）を入れると、CalDAVで読む。読むカレンダーを絞るなら ICLOUD_CALENDARS（カレンダー名をカンマ区切り）。両方入れれば、iCloudとGoogleの両方を見る
   - AIモデル：共通設定 `menkai/parse_model`（Excel・文章の読み取り）
 - 表：mk_accounts（得意先）/ mk_rules（面会ルール）/ mk_settings（設定）/ mk_plans（週ごとの予定表）/ mk_reminders（リマインダー）。関数からだけ読み書きする
 - リマインダー：iPhoneのショートカット「リマインダー送信」が毎朝7時に `POST /functions/v1/menkai?action=reminders` へ送る（1行1件「タイトル||期限(ISO 8601)||リスト」、ヘッダ x-menkai-token）

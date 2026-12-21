@@ -377,7 +377,7 @@ async function busy(btn, label, fn) {
 }
 
 // ===== 状態 =====
-const S = { accounts: [], settings: {}, calendars: 0, week: null, weekStart: null, mode: "real" };
+const S = { accounts: [], settings: {}, calendars: 0, icloud: null, icloudError: "", week: null, weekStart: null, mode: "real" };
 
 // ===== 画面の切り替え =====
 function showLogin() { $("login").classList.remove("hidden"); $("app").classList.add("hidden"); }
@@ -410,7 +410,7 @@ async function start() {
 }
 async function loadBase() {
   const d = await api({ action: "load" });
-  S.accounts = d.accounts; S.settings = d.settings; S.calendars = d.calendars;
+  S.accounts = d.accounts; S.settings = d.settings; S.calendars = d.calendars; S.icloud = d.icloud ?? null; S.icloudError = d.icloud_error ?? "";
 }
 async function loadWeek() {
   S.week = await api({ action: "week", date: S.weekStart });
@@ -1145,7 +1145,10 @@ function renderSettings() {
   $("sRemLists").value = (s.reminders?.lists ?? []).join(", ");
   $("sRemMin").value = s.reminders?.block_min ?? 15;
   const cals = [...new Set((S.week?.events ?? []).map((e) => e.cal))];
-  $("sCalInfo").textContent = `つながっているGoogleカレンダー：${S.calendars} 件${cals.length ? `（この週に予定があるもの：${cals.join("、")}）` : ""}`;
+  const parts = [];
+  if (S.icloud) parts.push(S.icloudError ? `iPhone（iCloud）のカレンダー：読めません（${S.icloudError}）` : `iPhone（iCloud）のカレンダー：${S.icloud.length ? S.icloud.join("、") : "なし"}`);
+  if (S.calendars || !S.icloud) parts.push(`Googleカレンダー：${S.calendars} 件`);
+  $("sCalInfo").textContent = `つながっているカレンダー　${parts.join("／")}${cals.length ? `（この週に予定があるもの：${cals.join("、")}）` : ""}`;
 }
 const splitList = (v) => v.split(/[,、，]/).map((x) => x.trim()).filter(Boolean);
 $("saveSet").onclick = () => busy($("saveSet"), "保存中…", async () => {
