@@ -341,7 +341,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.21-7";
+const APP_VERSION = "2026.12.22-1";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -840,6 +840,7 @@ function openAccount(a) {
       <label class="f">面会の長さ（分）<input class="field" type="number" min="5" max="180" id="aDu" value="${x.duration_min}"></label>
       <label class="f" style="align-self:end"><span class="chk"><input type="checkbox" id="aAp" ${x.appt_required ? "checked" : ""}>アポが必要</span></label>
       <label class="f full">目的（週間行動予定の「目的」の欄に入ります）<input class="field" id="aPurp" value="${esc(x.extra?.purpose)}" placeholder="例：抑肝散の処方確認"></label>
+      <label class="f full">報告用の先生（提出用だけ。先生の名前がない病院などで、1行に1人。順番に入れ替えて使います）<textarea class="field" id="aRepDocs" rows="3" placeholder="例：&#10;佐々木 啓吾&#10;玉置 幸恵">${esc((x.extra?.report_doctors ?? []).join("\n"))}</textarea></label>
       <label class="f full">アポの取り方（電話・メール・受付で記入 など）<input class="field" id="aAm" value="${esc(x.extra?.appt_method)}" placeholder="例：電話 045-xxx 秘書さん経由"></label>
       <label class="f full">その他（引き継ぎ用。予定には出しません）<input class="field" id="aN" value="${esc(x.note)}"></label>
       <label class="f full"><span class="chk"><input type="checkbox" id="aAc" ${x.active !== false ? "checked" : ""}>予定に入れる（外すと自動では組みません）</span></label>
@@ -873,7 +874,7 @@ function openAccount(a) {
     const acc = {
       id: a?.id, facility: $("aF").value.trim(), dept: $("aD").value.trim(), doctor: $("aDr").value.trim(), address: $("aAd").value.trim(),
       per_month: $("aPm").value === "" ? 2 : +$("aPm").value, priority: +$("aPr").value, duration_min: +$("aDu").value || 15, appt_required: $("aAp").checked,
-      note: $("aN").value.trim(), active: $("aAc").checked, extra: { ...(a?.extra ?? {}), appt_method: $("aAm").value.trim() || undefined, purpose: $("aPurp").value.trim() || undefined }, facility_type: $("aTy").value || null,
+      note: $("aN").value.trim(), active: $("aAc").checked, extra: { ...(a?.extra ?? {}), appt_method: $("aAm").value.trim() || undefined, purpose: $("aPurp").value.trim() || undefined, report_doctors: (() => { const l = $("aRepDocs").value.split(/[\n,、]+/).map((t) => t.replace(/[\s　]+/g, " ").trim()).filter(Boolean); return l.length ? l : undefined; })() }, facility_type: $("aTy").value || null,
       rules: rules.map((r) => ({ weekday: +r.weekday, start: r.start, end: r.end, weeks: r.weeks?.trim() || null, kind: r.kind })),
     };
     if (!acc.facility) throw new Error("施設名を入れてください");
@@ -1075,7 +1076,7 @@ function diffFields(a, ex) {
   if (a.appt_required != null && !!a.appt_required !== !!ex.appt_required) out.push("アポ");
   if (a.active != null && (a.active !== false) !== (ex.active !== false)) out.push("面会不可");
   cmp("種別", a.facility_type, ex.facility_type); cmp("その他", a.note, ex.note);
-  cmp("コード", a.code, ex.extra?.code); cmp("アポの取り方", a.extra?.appt_method, ex.extra?.appt_method); cmp("目的", a.extra?.purpose, ex.extra?.purpose);
+  cmp("コード", a.code, ex.extra?.code); cmp("アポの取り方", a.extra?.appt_method, ex.extra?.appt_method); cmp("目的", a.extra?.purpose, ex.extra?.purpose); cmp("報告用の先生", (a.extra?.report_doctors ?? []).join("、"), (ex.extra?.report_doctors ?? []).join("、"));
   if (rulesSig(a.rules) !== rulesSig(ex.rules) && (a.rules?.length || opt_replaceEmpty)) out.push("面会時間");
   return out;
 }

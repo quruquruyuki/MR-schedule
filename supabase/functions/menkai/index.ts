@@ -488,6 +488,24 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
     return { due: (need / target) * (dim / Math.max(1, left)) * Math.min(1.5, Math.max(0.6, since / interval)), full: false };
   };
 
+  // 提出用だけ：先生の名前がない病院などは「報告用の先生」を順番に入れ替えて使う（いちばん前に使った人から）
+  const repLast: Record<string, string> = {};
+  if (kind === "report") {
+    const pastRep = must(await sb.from("mk_plans").select("items").eq("kind", "report").lt("week_start", weekStart).order("week_start", { ascending: false }).limit(12)) as Item[];
+    for (const p of pastRep) for (const it of p.items ?? []) if (it.account_id && it.doctor) {
+      const k = `${it.account_id}|${String(it.doctor).replace(/[\s　]+/g, " ").trim()}`;
+      if (!repLast[k] || it.date > repLast[k]) repLast[k] = it.date;
+    }
+  }
+  const pickRepDoctor = (a: Item | undefined, d: string) => {
+    const list: string[] = (a?.extra?.report_doctors ?? []).map((x: string) => String(x).replace(/[\s　]+/g, " ").trim()).filter(Boolean);
+    if (!a || !list.length || String(a.doctor ?? "").trim()) return null;
+    let best = list[0], bestD = "9999";
+    for (const n of list) { const ld = repLast[`${a.id}|${n}`] ?? ""; if (ld < bestD) { best = n; bestD = ld; } }
+    repLast[`${a.id}|${best}`] = d;
+    return best;
+  };
+
   // その週に今ある予定表（組み直しのとき、残す分）
   const existing = (must(await sb.from("mk_plans").select("items").eq("week_start", weekStart).eq("kind", kind).maybeSingle()) as Item | null)?.items ?? [];
   const realPlan = kind === "report"
@@ -609,6 +627,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
         }
       }
       if (day.length < target) notes.push(`${d}：面会できる時間に合う得意先が足りず ${day.length} 件です`);
+      for (const x of day) { const nm = pickRepDoctor(byId.get(x.account_id), d); if (nm) x.doctor = nm; }
       items.push(...day);
     }
   }
@@ -813,7 +832,7 @@ async function notionImport(url: string) {
       per_month: typeof pm === "number" ? pm : null, priority: pr === "高" ? 1 : pr === "中" ? 2 : pr === "低" ? 3 : null,
       appt_required: P["アポ必要"]?.type === "checkbox" ? P["アポ必要"].checkbox : null,
       note: txt(P["その他"]).trim(), code: txt(P["コード"]).trim(), active: ng ? false : true, rules, notion_id: pg.id,
-      extra: { ...(txt(P["アポの取り方"]).trim() ? { appt_method: txt(P["アポの取り方"]).trim() } : {}), ...(txt(P["目的"]).trim() ? { purpose: txt(P["目的"]).trim() } : {}) },
+      extra: { ...(txt(P["アポの取り方"]).trim() ? { appt_method: txt(P["アポの取り方"]).trim() } : {}), ...(txt(P["目的"]).trim() ? { purpose: txt(P["目的"]).trim() } : {}), ...(txt(P["報告用の先生"]).trim() ? { report_doctors: txt(P["報告用の先生"]).split(/[\n,、]+/).map((t) => t.replace(/[\s　]+/g, " ").trim()).filter(Boolean) } : {}) },
       unclear: !ng && !rules.length ? "曜日・時間が入っていないので、面会不可として扱います" : "",
     };
   }).filter((a) => a.facility);
@@ -859,6 +878,7 @@ async function notionExport(offset: number, limit: number) {
       "アポ必要": { checkbox: !!a.appt_required },
       "アポの取り方": rt(a.extra?.appt_method),
       "目的": rt(a.extra?.purpose),
+      "報告用の先生": rt((a.extra?.report_doctors ?? []).join("、")),
     };
     try {
       let pageId = a.extra?.notion_page_id as string | undefined;
