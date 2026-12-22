@@ -1024,11 +1024,30 @@ Deno.serve(async (req) => {
           if (acc) it = items.find((x) => x.date === date && x.account_id === acc!.id);
         }
         if (!it && !acc) return json({ ok: false, reason: "施設が見つかりません" });
+        // 日報の「日付」に時刻があれば（録音を始めた時刻＝面談の時刻）、それを訪問した時間にする
+        const vmin = b.min != null && b.min !== "" && +b.min >= 0 && +b.min < 1440 ? Math.round(+b.min) : null;
         let changed = false;
-        if (it) { if (it.status !== "done") { it.status = "done"; changed = true; } }
+        if (it) {
+          if (it.status !== "done") { it.status = "done"; changed = true; }
+          if (vmin != null && +it.start !== vmin) { const len = Math.max(5, (+it.end || 0) - (+it.start || 0)) || 15; it.start = vmin; it.end = vmin + len; changed = true; }
+          if (changed) items.sort((x, y) => (x.date + hhmm(x.start)).localeCompare(y.date + hhmm(y.start)));
+        }
         else {
+          // 時刻は日報を書いた時刻ではなく、その先の面会できる時間に置く（夜にまとめて日報を書いても正しい時間になる）
+          // 面会できる時間が複数あれば、ほかの訪問と重ならない最初の時間。なければその日の最後の訪問の後（なければ訪問開始の時刻）
           const dur = +acc!.duration_min || 15;
-          const st = date === ymdOf(Date.now()) ? Math.max(0, Math.floor((minOf(Date.now()) - dur) / 5) * 5) : 12 * 60;
+          const rr = must(await sb.from("mk_rules").select("*").eq("account_id", acc!.id)) as Item[];
+          const wins = windowsFor({ rules: rr }, date, { s: 0, e: 24 * 60 }).sort((x, y) => x.s - y.s);
+          const busyDay = items.filter((x) => x.date === date && x.status !== "skip");
+          const free = (st: number) => !busyDay.some((x) => x.start < st + dur && x.end > st);
+          let st = vmin ?? -1;
+          if (st < 0) for (const w of wins) if (free(w.s)) { st = w.s; break; }
+          if (st < 0 && wins.length) st = wins[0].s;
+          if (st < 0) {
+            const vs = hm((await settings()).plan?.visit_start ?? "12:00") || 720;
+            const doneEnds = busyDay.filter((x) => x.status === "done").map((x) => +x.end);
+            st = doneEnds.length ? Math.ceil((Math.max(...doneEnds) + 5) / 5) * 5 : vs;
+          }
           items.push({ date, start: st, end: st + dur, account_id: acc!.id, facility: acc!.facility, dept: acc!.dept, doctor: acc!.doctor, status: "done", source: "nippo" });
           items.sort((x, y) => (x.date + hhmm(x.start)).localeCompare(y.date + hhmm(y.start)));
           changed = true;
