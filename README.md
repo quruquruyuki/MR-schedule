@@ -21,7 +21,7 @@
 - 画面：`index.html`（GitHub Pages）
 - Edge Function：`supabase/functions/menkai`（quruquruyuki's Project。関数名は旧名の menkai のまま）
   - Secrets：ALLOWED_EMAIL / ANTHROPIC_API_KEY（ほかのアプリと共用）、MENKAI_GCAL_ICS_URL（GoogleカレンダーのiCal非公開URL、カンマ区切り）、MENKAI_SHORTCUT_TOKEN（iPhoneショートカットの合言葉）
-  - iPhoneのカレンダー（iCloud）：ICLOUD_USERNAME（Apple ID）と ICLOUD_APP_PASSWORD（App用パスワード）を入れると、CalDAVで読む。読むカレンダーを絞るなら ICLOUD_CALENDARS（カレンダー名をカンマ区切り）。両方入れれば、iCloudとGoogleの両方を見る
+  - iPhoneのカレンダー（iCloud）：ICLOUD_USERNAME（Apple ID）と ICLOUD_APP_PASSWORD（App用パスワード）を入れると、CalDAVで読む。読むカレンダーはアプリの設定画面でチェックを外すと読まない（calendars.icloud_off）。シークレット ICLOUD_CALENDARS（カレンダー名をカンマ区切り）で絞ることもできる。両方入れれば、iCloudとGoogleの両方を見る
   - AIモデル：共通設定 `menkai/parse_model`（Excel・文章の読み取り）
 - 表：mk_accounts（得意先）/ mk_rules（面会ルール）/ mk_settings（設定）/ mk_plans（週ごとの予定表）/ mk_reminders（リマインダー）。関数からだけ読み書きする
 - リマインダー：iPhoneのショートカット「リマインダー送信」が毎朝7時に `POST /functions/v1/menkai?action=reminders` へ送る（1行1件「タイトル||期限(ISO 8601)||リスト」、ヘッダ x-menkai-token）

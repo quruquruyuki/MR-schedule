@@ -310,6 +310,7 @@
     <div class="card">
       <h3>カレンダーとリマインダー</h3>
       <div class="muted" id="sCalInfo"></div>
+      <div id="sIcloudWrap" class="hidden" style="margin-top:8px"><div class="muted">読むiPhone（iCloud）のカレンダー</div><div id="sIcloudCals"></div></div>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="sGoogle">Googleカレンダーも読む（外すとiPhone（iCloud）のカレンダーだけを見ます）</label>
       <label class="f" style="margin-top:8px">提出用では見ないカレンダー（カンマ区切り）<input class="field" id="sSkipCal"></label>
       <label class="chk"><input type="checkbox" id="sAllDay">終日の予定のうち、休み・研修・出張・学会・会議などの日は組まない（締め切りなどの目印は組みます。上のカレンダーの予定は除く）</label>
@@ -1144,6 +1145,10 @@ function renderSettings() {
   $("sSkipCal").value = (s.calendars?.skip_report ?? []).join(", ");
   $("sAllDay").checked = s.calendars?.all_day_blocks !== false;
   $("sGoogle").checked = s.calendars?.google !== false;
+  const icOff = new Set(s.calendars?.icloud_off ?? []);
+  const icNames = S.icloudError ? [] : (S.icloud ?? []);
+  $("sIcloudWrap").classList.toggle("hidden", !icNames.length);
+  $("sIcloudCals").innerHTML = icNames.map((n) => `<label class="chk"><input type="checkbox" data-ical="${esc(n)}" ${icOff.has(n) ? "" : "checked"}>${esc(n)}</label>`).join("");
   $("sRemLists").value = (s.reminders?.lists ?? []).join(", ");
   $("sRemMin").value = s.reminders?.block_min ?? 15;
   const cals = [...new Set((S.week?.events ?? []).map((e) => e.cal))];
@@ -1151,6 +1156,13 @@ function renderSettings() {
   if (S.icloud) parts.push(S.icloudError ? `iPhone（iCloud）のカレンダー：読めません（${S.icloudError}）` : `iPhone（iCloud）のカレンダー：${S.icloud.length ? S.icloud.join("、") : "なし"}`);
   if (S.calendars || !S.icloud) parts.push(S.googleOn ? `Googleカレンダー：${S.calendars} 件` : `Googleカレンダー：読まない設定`);
   $("sCalInfo").textContent = `つながっているカレンダー　${parts.join("／")}${cals.length ? `（この週に予定があるもの：${cals.join("、")}）` : ""}`;
+}
+// チェックを外したiCloudカレンダー（一覧に出ていないものは前の設定のまま）
+function icloudOffNow(s) {
+  const boxes = [...document.querySelectorAll("#sIcloudCals input[data-ical]")];
+  const shown = new Set(boxes.map((el) => el.dataset.ical));
+  const kept = (s.calendars?.icloud_off ?? []).filter((n) => !shown.has(n));
+  return [...kept, ...boxes.filter((el) => !el.checked).map((el) => el.dataset.ical)];
 }
 const splitList = (v) => v.split(/[,、，]/).map((x) => x.trim()).filter(Boolean);
 $("saveSet").onclick = () => busy($("saveSet"), "保存中…", async () => {
@@ -1160,7 +1172,7 @@ $("saveSet").onclick = () => busy($("saveSet"), "保存中…", async () => {
     work: { start: $("sWorkS").value || "09:00", end: $("sWorkE").value || "19:00", days: [...document.querySelectorAll("#sDays input:checked")].map((el) => +el.dataset.wd) },
     plan: { visit_start: $("sVisitS").value || "12:00", real_max: +$("sRealMax").value || 5, evening_count: $("sEveN").value === "" ? 2 : +$("sEveN").value, evening_from: $("sEveFrom").value || "17:00", report_per_day: +$("sRepN").value || 8, buffer_min: +$("sBuf").value || 0, wait_max: +$("sWait").value || 30 },
     travel: { ...(s.travel ?? {}), speed_kmh: +$("sSpeed").value || 22, park_min: +$("sPark").value || 0 },
-    calendars: { ...(s.calendars ?? {}), skip_report: splitList($("sSkipCal").value), all_day_blocks: $("sAllDay").checked, google: $("sGoogle").checked },
+    calendars: { ...(s.calendars ?? {}), skip_report: splitList($("sSkipCal").value), all_day_blocks: $("sAllDay").checked, google: $("sGoogle").checked, icloud_off: icloudOffNow(s) },
     reminders: { lists: splitList($("sRemLists").value), block_min: +$("sRemMin").value || 0 },
   };
   if (settings.office.address !== (s.office?.address ?? "")) { settings.office.lat = null; settings.office.lng = null; }

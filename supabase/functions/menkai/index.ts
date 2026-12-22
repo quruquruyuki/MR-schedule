@@ -20,7 +20,7 @@
 // Secrets: ALLOWED_EMAIL / ANTHROPIC_API_KEY（ほかのアプリと共用）
 //          MENKAI_GCAL_ICS_URL（GoogleカレンダーのiCal非公開URL、カンマ区切り）/ MENKAI_SHORTCUT_TOKEN
 //          ICLOUD_USERNAME / ICLOUD_APP_PASSWORD（iPhoneのカレンダー＝iCloudをCalDAVで読む。App用パスワード）
-//          ICLOUD_CALENDARS（任意：読むiCloudカレンダー名をカンマ区切りで。空ならすべて）
+//          ICLOUD_CALENDARS（任意：読むiCloudカレンダー名をカンマ区切りで。空ならすべて。ふだんはアプリの設定で選ぶ＝calendars.icloud_off）
 // AIモデル: 共通設定 app_settings の menkai/parse_model
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -278,12 +278,13 @@ async function icloudCalendars() {
 }
 
 const davTime = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-async function icloudEvents(from: string, to: string) {
+// off: アプリの設定で「読まない」にしたカレンダー名（calendars.icloud_off）
+async function icloudEvents(from: string, to: string, off: string[] = []) {
   const events: Ev[] = []; const errors: string[] = [];
   let cals: { url: string; name: string }[];
   try { cals = await icloudCalendars(); } catch (e) { return { events, errors: [`iCloud: ${e instanceof Error ? e.message : e}`], names: [] as string[] }; }
   const pick = icloudPick();
-  const use = pick.length ? cals.filter((c) => pick.includes(c.name)) : cals;
+  const use = (pick.length ? cals.filter((c) => pick.includes(c.name)) : cals).filter((c) => !off.includes(c.name));
   if (pick.length) for (const n of pick) if (!cals.some((c) => c.name === n)) errors.push(`iCloud: 「${n}」というカレンダーが見つかりません`);
   const body = `<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${davTime(msOf(from) - 864e5)}" end="${davTime(msOf(to) + 2 * 864e5)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
   const counts: Record<string, number> = {};
@@ -302,12 +303,13 @@ async function icloudEvents(from: string, to: string) {
 }
 
 // Googleカレンダーは設定（calendars.google が false なら読まない）で止められる
-async function calendarEvents(from: string, to: string, useGoogle = true) {
+// iCloudはカレンダーごとに設定（calendars.icloud_off に入れた名前は読まない）
+async function calendarEvents(from: string, to: string, useGoogle = true, icloudOff: string[] = []) {
   const events: Ev[] = []; const errors: string[] = [];
   await Promise.all([
     (async () => {
       if (!hasIcloud()) return;
-      const ic = await icloudEvents(from, to);
+      const ic = await icloudEvents(from, to, icloudOff);
       events.push(...ic.events); errors.push(...ic.errors);
     })(),
     ...(useGoogle ? icsUrls() : []).map(async (u, i) => {
@@ -425,7 +427,7 @@ async function buildWeek(weekStart: string) {
   const to = addDays(weekStart, 6);
   const s = await settings();
   const [cal, hol, rem] = await Promise.all([
-    calendarEvents(weekStart, to, s.calendars?.google !== false), holidays(weekStart, to),
+    calendarEvents(weekStart, to, s.calendars?.google !== false, s.calendars?.icloud_off ?? []), holidays(weekStart, to),
     sb.from("mk_reminders").select("title,due_at,all_day,list_name"),
   ]);
   const lists: string[] = s.reminders?.lists ?? [];
