@@ -22,7 +22,7 @@
 
 
 ==================== ① 位置合わせ ---- ここから ----
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 1/11''' Message: $'''これからボタンなどの位置を1か所ずつ覚えます。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 1/15''' Message: $'''これからボタンなどの位置を1か所ずつ覚えます。
 
 準備：Veevaの My Schedule を開き、ビューは「091. すべての医師」、フィルタは全部外した状態にしてください。
 
@@ -33,29 +33,29 @@ WAIT 5
 MouseAndKeyboard.GetMousePosition X=> PlusX Y=> PlusY
 MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: PlusX Y: PlusY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
 WAIT 2
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 2/11''' Message: $'''「フィルタを適用」の画面が開いたはずです。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 2/15''' Message: $'''「フィルタを適用」の画面が開いたはずです。
 
 次は、左の項目のプルダウン（「--なし--」）です。
 
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> FieldX Y=> FieldY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 3/11''' Message: $'''次は、真ん中の条件のプルダウン（「次に等しい」）です。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 3/15''' Message: $'''次は、真ん中の条件のプルダウン（「次に等しい」）です。
 
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> OpX Y=> OpY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 4/11''' Message: $'''次は、右の文字を入れる欄です。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 4/15''' Message: $'''次は、右の文字を入れる欄です。
 
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> TextX Y=> TextY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 5/11''' Message: $'''次は「追加」ボタンです。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 5/15''' Message: $'''次は「追加」ボタンです。
 
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> AddX Y=> AddY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/11''' Message: $'''ここで一度、手で操作してください。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/15''' Message: $'''ここで一度、手で操作してください。
 1) 左「施設/医師 ▶ 施設/医師名」、真ん中「次を含む」、右に「大川 康彦」を入れて「追加」を押す
 2) 下に「選択したフィルタ」が出て、「適用」ボタンが下へずれる
 
@@ -64,35 +64,77 @@ Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 6/11''' Message
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> ApplyX Y=> ApplyY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 7/11''' Message: $'''手で「適用」を押してください。先生が1人だけ一番上に出たら、OKを押してください。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 7/15''' Message: $'''手で「適用」を押してください。先生が1人だけ一番上に出たら、OKを押してください。
 
 次は、一番上の「先生の名前の文字」です。
 
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> RowX Y=> RowY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 8/11''' Message: $'''次は、上に出ているフィルタ（大川 康彦）の左の「×」です。（まだ押さないでください）
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 8/15''' Message: $'''次は、上に出ているフィルタ（大川 康彦）の左の「×」です。（まだ押さないでください）
 
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> DelX Y=> DelY
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 9/11''' Message: $'''次は、予定表のいちばん左の時刻の列（「9:00」などが書いてある細い列）の空いているところです。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 9/15''' Message: $'''次は、予定表のいちばん左の時刻の列（「9:00」などが書いてある細い列）の空いているところです。
 （入れたあとにマウスを逃がす場所に使います）
 
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> GutterX Y=> GutterY
 SET ScrollN TO 0
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 10/11''' Message: $'''次は、予定表の「月曜日の列の真ん中で、9:00 の横線の上」です。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 10/15''' Message: $'''次は、予定表の「月曜日の列の真ん中で、9:00 の横線の上」です。
 
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> MonX Y=> Y9
-Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 11/11''' Message: $'''最後は、予定表の「金曜日の列の真ん中で、18:00 の横線の上」です。
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 11/15''' Message: $'''次は、予定表の「金曜日の列の真ん中で、18:00 の横線の上」です。
 
 OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
 WAIT 5
 MouseAndKeyboard.GetMousePosition X=> FriX Y=> Y18
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 12/15''' Message: $'''ここからは夕方（18:30以降）の予定用です。
+
+予定表の右のスクロールバーの、いちばん上の「▲」です。
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetMousePosition X=> UpArX Y=> UpArY
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 13/15''' Message: $'''次は、同じスクロールバーのいちばん下の「▼」です。
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetMousePosition X=> DnArX Y=> DnArY
+SET EveClicks TO 0
+SET Done TO $'''いいえ'''
+LOOP WHILE (Done) = ($'''いいえ''')
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: DnArX Y: DnArY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    Variables.IncreaseVariable Value: EveClicks IncrementValue: 1
+    WAIT 1
+    Display.ShowMessageDialog.ShowMessage Title: $'''スクロール''' Message: $'''「▼」を %EveClicks% 回押しました。
+
+予定表の下に 19:00・19:30 のマスが見えましたか？
+（見えたら「はい」、まだなら「いいえ」でもう1回押します）''' Icon: Display.Icon.Question Buttons: Display.Buttons.YesNoCancel DefaultButton: Display.DefaultButton.Button2 IsTopMost: True ButtonPressed=> Btn
+    IF Btn = $'''Yes''' THEN
+        SET Done TO $'''はい'''
+    ELSE IF Btn = $'''Cancel''' THEN
+        EXIT Code: 0
+    END
+END
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 14/15''' Message: $'''下へずらした予定表で、「月曜日の列の真ん中で、18:00 の横線の上」です。
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetMousePosition X=> Tmp Y=> YE18
+Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 15/15''' Message: $'''最後は、下へずらした予定表で「月曜日の列の真ん中で、19:00 の横線の上」です。
+
+OKを押したら5秒以内に、そこへマウスを置いて待ってください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
+WAIT 5
+MouseAndKeyboard.GetMousePosition X=> Tmp Y=> YE19
+LOOP K FROM 1 TO EveClicks + 2 STEP 1
+    MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: UpArX Y: UpArY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+    WAIT 0.5
+END
 SET Out TO $'''SET PlusX TO %PlusX%
 SET PlusY TO %PlusY%
 SET FieldX TO %FieldX%
@@ -115,11 +157,18 @@ SET ScrollN TO %ScrollN%
 SET MonX TO %MonX%
 SET FriX TO %FriX%
 SET Y9 TO %Y9%
-SET Y18 TO %Y18%'''
+SET Y18 TO %Y18%
+SET UpArX TO %UpArX%
+SET UpArY TO %UpArY%
+SET DnArX TO %DnArX%
+SET DnArY TO %DnArY%
+SET EveClicks TO %EveClicks%
+SET YE18 TO %YE18%
+SET YE19 TO %YE19%'''
 Clipboard.SetText Text: Out
 Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 完了''' Message: $'''覚えた位置をクリップボードにコピーしました。
 
-②「Veeva入力」フローを開き、いちばん上の「SET PlusX TO …」から「SET Y18 TO …」までの行（変数の設定 23個）を選んで消し、そこに Ctrl+V で貼り付けて保存・公開してください。
+②「Veeva入力」フローを開き、いちばん上の「SET PlusX TO …」から「SET Y18 TO …」までの行（変数の設定 30個）を選んで消し、そこに Ctrl+V で貼り付けて保存・公開してください。
 
 最後に手で：フィルタ「大川 康彦」を × で外しておいてください。
 
@@ -129,7 +178,7 @@ Display.ShowMessageDialog.ShowMessage Title: $'''位置合わせ 完了''' Messa
 
 
 ==================== ② Veeva入力 ---- ここから ----
-# ↓ この23行は ①位置合わせ の結果で置き換える（今の数字は仮）
+# ↓ この30行は ①位置合わせ の結果で置き換える（今の数字は仮）
 SET PlusX TO 0
 SET PlusY TO 0
 SET FieldX TO 0
@@ -153,6 +202,13 @@ SET MonX TO 0
 SET FriX TO 0
 SET Y9 TO 0
 SET Y18 TO 0
+SET UpArX TO 0
+SET UpArY TO 0
+SET DnArX TO 0
+SET DnArY TO 0
+SET EveClicks TO 0
+SET YE18 TO 0
+SET YE19 TO 0
 # ↑ ここまで置き換え
 IF PlusX = 0 THEN
     Display.ShowMessageDialog.ShowMessage Title: $'''Veeva入力''' Message: $'''先に ①位置合わせ をして、結果をこのフローのいちばん上に貼り付けてください。''' Icon: Display.Icon.Warning Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
@@ -191,7 +247,7 @@ SET ColW TO (FriX - MonX) / 4
 SET SlotH TO (Y18 - Y9) / 18
 SET Count TO 0
 # ===== 1件ずつ：091. すべての医師 で検索 → 一番上をドラッグ → フィルタを外す =====
-# 18:30より前の予定を先に入れ、そのあと予定表を下までスクロールしてから夕方の予定を入れる
+# 18:30より前の予定を先に入れ、そのあと予定表を ▼ で下へずらして夕方の予定を入れる
 # 先生の名前がない病院・薬局などは自動で入れず、最後に一覧で知らせる（手で入れる）
 SET Skipped TO $''''''
 SET EveN TO 0
@@ -207,16 +263,6 @@ LOOP WHILE (Phase) <= (2)
         IF EveN = 0 THEN
             EXIT LOOP
         END
-        Display.ShowMessageDialog.ShowMessage Title: $'''夕方の予定''' Message: $'''18:30より前の予定を入れました。
-
-次は夕方（18:30以降）の %EveN% 件です。
-予定表を手でいちばん下までスクロールして（19:00・19:30 が見えるように）、OKを押してください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
-        Display.ShowMessageDialog.ShowMessage Title: $'''夕方の予定 1/2''' Message: $'''OKを押したら5秒以内に、月曜日の列の真ん中で「18:00 の横線」の上にマウスを置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
-        WAIT 5
-        MouseAndKeyboard.GetMousePosition X=> Tmp Y=> YE18
-        Display.ShowMessageDialog.ShowMessage Title: $'''夕方の予定 2/2''' Message: $'''OKを押したら5秒以内に、月曜日の列の真ん中で「19:00 の横線」の上にマウスを置いてください。''' Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Btn
-        WAIT 5
-        MouseAndKeyboard.GetMousePosition X=> Tmp Y=> YE19
         SET SlotE TO (YE19 - YE18) / 2
         WAIT 1
     END
@@ -284,6 +330,16 @@ LOOP WHILE (Phase) <= (2)
                     SET DropY TO Y9 + (StartMin - 540) / 30 * SlotH + SlotH / 2
                 ELSE
                     SET DropY TO YE18 + (StartMin - 1080) / 30 * SlotE + SlotE / 2
+                    # 予定表を夕方の位置へずらす（いったん一番上へ戻してから ▼ を決まった回数押す）
+                    LOOP K FROM 1 TO EveClicks + 2 STEP 1
+                        MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: UpArX Y: UpArY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+                        WAIT 0.5
+                    END
+                    LOOP K FROM 1 TO EveClicks STEP 1
+                        MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: DnArX Y: DnArY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+                        WAIT 0.5
+                    END
+                    WAIT 1
                 END
                 # 「曜日 × 時刻」へドラッグ（少しずつ動かす）
                 Text.ToNumber Text: Row['列'] Number=> Col
@@ -319,6 +375,10 @@ LOOP WHILE (Phase) <= (2)
         END
     END
     Variables.IncreaseVariable Value: Phase IncrementValue: 1
+    LOOP K FROM 1 TO EveClicks + 2 STEP 1
+        MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: UpArX Y: UpArY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+        WAIT 0.5
+    END
 END
 IF Skipped <> $'''''' THEN
     Display.ShowMessageDialog.ShowMessage Title: $'''手で入れてください''' Message: $'''先生の名前がない病院などは自動で入れていません。手で入れてください。
