@@ -123,7 +123,9 @@
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
   .card h3 { margin: 0 0 8px; font-size: 16px; color: var(--ink); }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+  .grid .field { min-width: 0; width: 100%; box-sizing: border-box; }
+  input.field[type=time] { -webkit-appearance: none; appearance: none; min-width: 0; text-align: left; }
   .grid .full { grid-column: 1 / -1; }
   label.f { display: block; font-size: 13px; color: var(--sub); }
   label.f > .field, label.f > select, label.f > textarea { margin-top: 3px; }
@@ -341,7 +343,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.22-1";
+const APP_VERSION = "2026.12.22-2";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -453,10 +455,12 @@ function renderPlan() {
   const acts = [];
   acts.push(`<button class="btn primary" id="genBtn">${p ? "この週を組み直す" : "この週を組む"}</button>`);
   if (S.mode === "real" && inWeek && W.real) acts.push(`<button class="btn" id="regenToday">今日の残りを組み直す</button>`);
+  if (p?.items?.length) acts.push(`<button class="btn" id="clearWeek">この週の予定を消す</button>`);
   if (S.mode === "report") acts.push(`<button class="btn" id="expBtn" ${p ? "" : "disabled"}>Excelで書き出す</button>`, `<button class="btn" id="veevaBtn" ${p ? "" : "disabled"}>Veeva用に書き出す</button>`);
   $("planActions").innerHTML = acts.join("");
   $("genBtn").onclick = () => generateWeek();
   if ($("regenToday")) $("regenToday").onclick = () => regenToday();
+  if ($("clearWeek")) $("clearWeek").onclick = () => clearPlan(null);
   if ($("expBtn")) $("expBtn").onclick = () => exportReport();
   if ($("veevaBtn")) $("veevaBtn").onclick = () => exportVeeva();
 
@@ -513,12 +517,13 @@ function renderPlan() {
         ${hol ? `<span class="tag">${esc(hol)}</span>` : ""}${off ? `<span class="tag">組まない日</span>` : ""}
         <span class="sp"></span><span class="cnt">${cnt} 件</span></div>
       <div class="rows">${body || `<div class="empty">${p ? "訪問なし" : "まだ組んでいません"}</div>`}</div>
-      ${isWork ? `<div class="day-f"><button class="btn small" data-add="${d}">＋ 訪問を追加</button>${S.mode === "real" ? `<button class="btn small" data-off="${d}">${off ? "この日も組む" : "この日は組まない"}</button>` : ""}</div>` : ""}
+      ${isWork ? `<div class="day-f"><button class="btn small" data-add="${d}">＋ 訪問を追加</button>${its.length ? `<button class="btn small" data-clear="${d}">この日の予定を消す</button>` : ""}${S.mode === "real" ? `<button class="btn small" data-off="${d}">${off ? "この日も組む" : "この日は組まない"}</button>` : ""}</div>` : ""}
     </div>`);
   }
   $("days").innerHTML = html.join("") || `<div class="empty">この週は勤務日がありません</div>`;
   for (const el of $("days").querySelectorAll(".row.visit")) el.onclick = () => openVisit(+el.dataset.i);
   for (const el of $("days").querySelectorAll("[data-add]")) el.onclick = () => openAddVisit(el.dataset.add);
+  for (const el of $("days").querySelectorAll("[data-clear]")) el.onclick = () => clearPlan(el.dataset.clear);
   for (const el of $("days").querySelectorAll("[data-off]")) el.onclick = () => toggleOff(el.dataset.off);
   if (inWeek && !S._scrolled) { const el = $("days").querySelector(".day.today"); if (el) { el.scrollIntoView({ block: "start", behavior: "instant" }); window.scrollBy(0, -10); S._scrolled = true; } }
 }
@@ -549,6 +554,18 @@ async function savePlan(meta) {
   renderPlan();
   try { await api({ action: "save_plan", date: S.weekStart, kind: S.mode, items: p.items, meta }); }
   catch (e) { toast("保存できませんでした：" + e.message, 5000); }
+}
+// 予定を消す（d があればその日だけ、なければ週ぜんぶ）。現実用の「済」は訪問した記録なので残す
+function clearPlan(d) {
+  const p = plan(); if (!p) return;
+  const target = (it) => (!d || it.date === d) && !(S.mode === "real" && it.status === "done");
+  const n = p.items.filter(target).length;
+  const kept = p.items.filter((it) => (!d || it.date === d) && !target(it)).length;
+  if (!n) { toast("消せる予定がありません（済にした訪問は残します）"); return; }
+  const where = d ? `${md(d)}（${WD[parseYmd(d).getDay()]}）` : "この週";
+  if (!confirm(`${where}の${S.mode === "real" ? "現実用" : "提出用"}の予定 ${n} 件を消します。${kept ? `済にした ${kept} 件は残します。` : ""}よろしいですか？`)) return;
+  p.items = p.items.filter((it) => !target(it));
+  savePlan(); toast(`${n} 件消しました`);
 }
 async function toggleOff(d) {
   const real = S.week.real ?? { items: [], meta: {} };
@@ -749,7 +766,7 @@ function ruleText(rules, onlyWd) {
   if (!rs.length) return onlyWd == null ? "面会できる時間なし（予定に入りません）" : "この曜日は面会の時間なし";
   // 同じ時間帯をまとめる
   const g = new Map();
-  for (const r of rs) { const k = `${r.kind}|${r.kind === "ok" && r.end_min - r.start_min <= 30 ? hhmm(r.start_min) + "ちょうど" : hhmm(r.start_min) + "-" + hhmm(r.end_min)}|${r.weeks ?? ""}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r.weekday); }
+  for (const r of rs) { const k = `${r.kind}|${r.kind === "ok" && r.end_min - r.start_min <= 30 ? hhmm(r.start_min) : hhmm(r.start_min) + "-" + hhmm(r.end_min)}|${r.weeks ?? ""}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r.weekday); }
   return [...g.entries()].map(([k, wds]) => {
     const [kind, time, weeks] = k.split("|");
     const days = [...new Set(wds)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((w) => WD[w]).join("・");
