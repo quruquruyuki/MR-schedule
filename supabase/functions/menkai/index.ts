@@ -1012,16 +1012,59 @@ Deno.serve(async (req) => {
         // 施設名は「医療」などの法人の種類と空白を外して比べる
         const key = (x: unknown) => String(x ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").replace(/\s|　/g, "").toLowerCase();
         const fk = key(b.facility);
-        const accs = must(await sb.from("mk_accounts").select("id,facility,dept,doctor,duration_min")) as Item[];
+        const accs = must(await sb.from("mk_accounts").select("id,facility,dept,doctor,duration_min,active")) as Item[];
         let acc: Item | null = b.account_id ? accs.find((a) => a.id === b.account_id) ?? null : null;
         const ws = mondayOf(date);
         const plan = (must(await sb.from("mk_plans").select("items,meta").eq("week_start", ws).eq("kind", "real").maybeSingle()) as Item | null) ?? { items: [], meta: {} };
         const items: Item[] = plan.items ?? [];
+        const S0 = await settings();
+        // 選んでもらった施設は「話した名前 → 得意先」として覚える（次からはすぐ決まる）
+        if (acc && b.remember && fk) {
+          const al = { ...(S0.facility_alias ?? {}), [fk]: acc.id };
+          must(await sb.from("mk_settings").upsert({ key: "facility_alias", value: al, updated_at: new Date().toISOString() }));
+        }
         let it = items.find((x) => x.date === date && (acc ? x.account_id === acc.id : !!fk && key(x.facility) === fk));
         if (!it && !acc && fk) {
-          acc = accs.find((a) => key(a.facility) === fk)
-            ?? accs.find((a) => { const k = key(a.facility); return k.length >= 3 && fk.length >= 3 && (k.includes(fk) || fk.includes(k)); }) ?? null;
-          if (acc) it = items.find((x) => x.date === date && x.account_id === acc!.id);
+          // 同じ施設に先生が何人かいるときは、その日の予定に入っている先生を選ぶ
+          const groups = new Map<string, Item[]>();
+          for (const a of accs) { const k = key(a.facility); if (!k) continue; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(a); }
+          const pickIn = (list: Item[]) => list.find((a) => items.some((x) => x.date === date && x.account_id === a.id)) ?? list.find((a) => a.active !== false) ?? list[0];
+          const aliasId = (S0.facility_alias ?? {})[fk];
+          if (aliasId) acc = accs.find((a) => a.id === aliasId) ?? null;
+          if (!acc && groups.has(fk)) acc = pickIn(groups.get(fk)!);
+          let partial: string[] = [];
+          if (!acc) {
+            partial = [...groups.keys()].filter((k) => k.length >= 3 && fk.length >= 3 && (k.includes(fk) || fk.includes(k)));
+            if (partial.length === 1) acc = pickIn(groups.get(partial[0])!);
+          }
+          if (!acc) {
+            // 音声入力で漢字がゆれる（矢原・谷原 → やはら）ので、読みが近い施設をAIに選ばせる
+            const keys = [...groups.keys()].filter((k) => groups.get(k)!.some((a) => a.active !== false));
+            const names = keys.map((k) => groups.get(k)![0].facility);
+            let best: number[] = []; let sure = false;
+            try {
+              const model = await appSetting("match_model", "claude-haiku-5-5");
+              const res = await claude({
+                model, max_tokens: 200,
+                system: "医療機関名の照合係です。音声入力で書かれた施設名（漢字の変換ミス・ひらがな・カタカナ・略称・法人名の有無のゆれがある）が、一覧のどれに当たるかを、読みと意味の近さで判断します。答えはJSONだけ。",
+                messages: [{ role: "user", content: `書かれた施設名：「${String(b.facility).slice(0, 80)}」\n\n一覧：\n${names.map((n, i) => `${i}: ${n}`).join("\n")}\n\n近い順に最大3つの番号と、1つ目でほぼ間違いないかを {"best":[番号...],"sure":true/false} で答えてください。当てはまるものがなければ {"best":[],"sure":false}。` }],
+              });
+              // deno-lint-ignore no-explicit-any
+              const txt = (res.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
+              const j = JSON.parse((txt.match(/\{[\s\S]*\}/) ?? ["{}"])[0]);
+              best = (Array.isArray(j.best) ? j.best : []).map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n < keys.length).slice(0, 3);
+              sure = !!j.sure;
+            } catch (e) { console.log(JSON.stringify({ match_ai_error: String(e) })); }
+            if (best.length && sure) acc = pickIn(groups.get(keys[best[0]])!);
+            else {
+              const ks = [...new Set([...best.map((i) => keys[i]), ...partial])].slice(0, 4);
+              if (!ks.length) return json({ ok: false, reason: "施設が見つかりません" });
+              const candidates = ks.map((k) => { const a = pickIn(groups.get(k)!); return { account_id: a.id, facility: a.facility, doctor: a.doctor ?? "" }; });
+              return json({ ok: false, need_choice: true, candidates });
+            }
+          }
+          if (acc) it = items.find((x) => x.date === date && x.account_id === acc!.id)
+            ?? items.find((x) => x.date === date && key(x.facility) === key(acc!.facility));
         }
         if (!it && !acc) return json({ ok: false, reason: "施設が見つかりません" });
         // 日報の「日付」に時刻があれば（録音を始めた時刻＝面談の時刻）、それを訪問した時間にする
@@ -1044,7 +1087,7 @@ Deno.serve(async (req) => {
           if (st < 0) for (const w of wins) if (free(w.s)) { st = w.s; break; }
           if (st < 0 && wins.length) st = wins[0].s;
           if (st < 0) {
-            const vs = hm((await settings()).plan?.visit_start ?? "12:00") || 720;
+            const vs = hm(S0.plan?.visit_start ?? "12:00") || 720;
             const doneEnds = busyDay.filter((x) => x.status === "done").map((x) => +x.end);
             st = doneEnds.length ? Math.ceil((Math.max(...doneEnds) + 5) / 5) * 5 : vs;
           }
