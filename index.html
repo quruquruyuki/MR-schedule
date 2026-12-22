@@ -119,6 +119,9 @@
   .ap .m.none { color: var(--faint); }
   .ap .d { font-size: 12px; color: var(--sub); }
   .ap button.tg { flex: none; min-width: 64px; padding: 8px 10px; border-radius: 10px; font-weight: 700; border: 1px solid var(--line); background: var(--chip); color: var(--sub); }
+  .ap .bt { flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .ap button.fx { flex: none; min-width: 64px; padding: 6px 8px; border-radius: 10px; font-size: 12px; font-weight: 700; border: 1px solid var(--line); background: var(--card); color: var(--ink2); }
+  .ap .d.fix { color: var(--green); font-weight: 700; }
   .ap button.tg.on { background: var(--green-bg); color: var(--green); border-color: transparent; }
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
@@ -232,7 +235,7 @@
       <div class="lbl" id="apMonth"></div>
       <button class="navbtn" id="nextM" aria-label="次の月">›</button>
     </div>
-    <p class="muted" style="margin:0 2px 8px">「アポが必要」の得意先です。打診したら「済」を押します（返事が来たかは記録しません）。アポが必要な先は、現実用の予定には自動で入れません。</p>
+    <p class="muted" style="margin:0 2px 8px">「アポが必要」の得意先です。打診したら「済」を押します（返事が来たかは記録しません）。日程が決まったら「日程」から現実用・提出用の予定に入れられます（iPhoneのカレンダーにも追加できます）。アポが必要な先は、現実用の予定には自動で入れません。</p>
     <div class="muted" id="apCount" style="margin:0 2px 8px"></div>
     <div id="apList"></div>
   </section>
@@ -343,7 +346,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.22-2";
+const APP_VERSION = "2026.12.22-3";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -826,12 +829,14 @@ function renderAppt() {
   $("apList").innerHTML = list.map(({ a, on }) => `<div class="ap" data-id="${a.id}">
       <div class="b"><div class="n">${esc(nameOf(a))}</div>
         <div class="m ${a.extra?.appt_method ? "" : "none"}">${esc(a.extra?.appt_method || "取り方は未記入（押して編集）")}</div>
-        ${on ? `<div class="d">${md(on)} に打診</div>` : ""}</div>
-      <button class="tg ${on ? "on" : ""}">${on ? "済" : "未"}</button>
+        ${on ? `<div class="d">${md(on)} に打診</div>` : ""}
+        ${fixOf(a, m) ? `<div class="d fix">${md(fixOf(a, m).date)}（${WD[parseYmd(fixOf(a, m).date).getDay()]}）${hhmm(fixOf(a, m).start)} に決定</div>` : ""}</div>
+      <div class="bt"><button class="tg ${on ? "on" : ""}">${on ? "済" : "未"}</button><button class="fx">日程</button></div>
     </div>`).join("") || `<div class="empty">アポが必要な得意先はありません。得意先の編集で「アポが必要」にチェックを入れると、ここに出ます。</div>`;
   for (const el of $("apList").querySelectorAll(".ap")) {
     const a = S.accounts.find((x) => x.id === el.dataset.id);
     el.querySelector(".b").onclick = () => openAccount(a);
+    el.querySelector(".fx").onclick = () => openApptFix(a, m);
     const btn = el.querySelector(".tg");
     btn.onclick = () => busy(btn, "", async () => {
       const on = !a.extra?.appt_asked?.[m];
@@ -842,6 +847,70 @@ function renderAppt() {
   }
 }
 
+// アポの日程（月ごとに最新の1件）。extra.appt_fixed = { "2026-12": { date, start, len } }
+const fixOf = (a, m) => a.extra?.appt_fixed?.[m] ?? null;
+function openApptFix(a, m) {
+  const f = fixOf(a, m);
+  const def = f?.date ?? (todayYmd().slice(0, 7) === m ? todayYmd() : `${m}-01`);
+  sheet(`<div class="sheet-h"><h2>アポの日程</h2><button class="btn small" data-close>閉じる</button></div>
+    <div class="card"><div style="font-weight:700;margin-bottom:8px">${esc(nameOf(a))}</div>
+    <div class="grid">
+      <label class="f full">日付<input class="field" type="date" id="fxD" value="${def}"></label>
+      <label class="f">開始<input class="field" type="time" id="fxS" value="${hhmm(f?.start ?? 780)}"></label>
+      <label class="f">長さ（分）<input class="field" type="number" id="fxL" value="${f?.len ?? (a.duration_min || 15)}" min="5" max="180"></label>
+    </div>
+    <p class="muted" style="margin:10px 0 0">現実用と提出用の予定に入れます（同じ日に同じ先生がもう入っていれば、時刻を直します）。</p></div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <button class="btn primary" id="fxSave">予定に入れる</button>
+      <button class="btn" id="fxCal">iPhoneのカレンダーにも入れる</button>
+    </div>`);
+  const val = () => {
+    const date = $("fxD").value; const start = toMin($("fxS").value); const len = +$("fxL").value || 15;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || start == null) { toast("日付と時刻を入れてください"); return null; }
+    return { date, start, len };
+  };
+  $("fxSave").onclick = () => { const v = val(); if (v) busy($("fxSave"), "入れています…", () => saveApptFix(a, v)); };
+  $("fxCal").onclick = () => { const v = val(); if (v) addToCalendar(a, v); };
+}
+async function saveApptFix(a, v) {
+  const ws = mondayOf(v.date);
+  const W = await api({ action: "week", date: ws });
+  const item = { date: v.date, start: v.start, end: v.start + v.len, account_id: a.id, facility: a.facility, dept: a.dept, doctor: a.doctor, status: "plan", source: "manual", appt: true };
+  for (const kind of ["real", "report"]) {
+    const p = W[kind]; if (kind === "report" && !p) continue; // 提出用がまだなければ、組むときに現実用から入る
+    const its = (p?.items ?? []).filter((x) => !(x.date === v.date && x.account_id === a.id));
+    its.push({ ...item }); its.sort((x, y) => (x.date + hhmm(x.start)).localeCompare(y.date + hhmm(y.start)));
+    await api({ action: "save_plan", date: ws, kind, items: its, meta: {} });
+  }
+  // 決まった日程を覚える（打診もまだなら済にする）
+  const m = v.date.slice(0, 7);
+  const extra = { ...(a.extra ?? {}), appt_fixed: { ...(a.extra?.appt_fixed ?? {}), [m]: v } };
+  if (!extra.appt_asked?.[m]) extra.appt_asked = { ...(extra.appt_asked ?? {}), [m]: todayYmd() };
+  const { rules, ...rest } = a;
+  await api({ action: "save_account", account: { ...rest, extra } });
+  a.extra = extra;
+  if (S.weekStart === ws) await loadWeek();
+  renderAppt();
+  toast(`${md(v.date)} ${hhmm(v.start)} を予定に入れました`, 4000);
+  $("fxSave").textContent = "入れました（もう一度押すと上書き）";
+}
+// iPhoneのカレンダー（iCloud）へ：予定ファイル（.ics）を開くと「カレンダーに追加」の画面が出る
+function addToCalendar(a, v) {
+  const z = (n) => String(n).padStart(2, "0");
+  const dt = (min) => `${v.date.replace(/-/g, "")}T${z(Math.floor(min / 60))}${z(min % 60)}00`;
+  const e = (t) => String(t ?? "").replace(/[\\,;]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
+  const title = `アポ ${nameOf(a)}`;
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MR schedule//JP", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
+    `UID:${a.id}-${v.date}@mr-schedule`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
+    `DTSTART;TZID=Asia/Tokyo:${dt(v.start)}`, `DTEND;TZID=Asia/Tokyo:${dt(v.start + v.len)}`,
+    `SUMMARY:${e(title)}`, a.address ? `LOCATION:${e(a.address)}` : "", a.extra?.appt_method ? `DESCRIPTION:${e(a.extra.appt_method)}` : "",
+    "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", `DESCRIPTION:${e(title)}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+  const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+  const l = document.createElement("a"); l.href = url; l.download = `appt-${v.date}.ics`;
+  document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 function openAccount(a) {
   const x = a ?? { facility: "", dept: "", doctor: "", address: "", per_month: 2, priority: 2, duration_min: 15, appt_required: false, note: "", active: true, rules: [] };
   let rules = (x.rules ?? []).map((r) => ({ weekday: r.weekday, start: hhmm(r.start_min), end: hhmm(r.end_min), weeks: r.weeks ?? "", kind: r.kind }));
