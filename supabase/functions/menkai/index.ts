@@ -12,6 +12,7 @@
 //   generate        … その週の予定表を自動で組む（kind: real / report / both）
 //   save_plan       … 予定表を保存（手で直したとき）
 //   appt_mark       … アポを打診したかを月ごとに記録（アポが必要な先は現実用に自動で入れない）
+//   icloud_put      … iCloud（iPhone）のカレンダーに予定を書き込む（アポの日程。同じ uid は上書き）
 //   visit_done      … 日報アプリ（Notion Quick）で日報を保存したら、現実用のその訪問を「済」にする（予定になければ足す）
 //
 // iPhoneショートカット用（x-menkai-token が必要）:
@@ -219,13 +220,13 @@ const xmlAll = (x: string, tag: string) => [...x.matchAll(new RegExp(`<(?:[\\w-]
 const xmlOne = (x: string, tag: string) => xmlAll(x, tag)[0];
 let icloudCache: { at: number; user: string; cals: { url: string; name: string }[] } | null = null;
 
-async function dav(url: string, method: string, depth: string, body: string): Promise<{ status: number; text: string; url: string }> {
+async function dav(url: string, method: string, depth: string, body: string, ctype = "application/xml; charset=utf-8"): Promise<{ status: number; text: string; url: string }> {
   const auth = "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode(`${icloudUser()}:${icloudPass()}`)));
   // 転送先でも認証を付け直したいので、リダイレクトは自分でたどる
   for (let i = 0; i < 5; i++) {
     const r = await fetch(url, {
       method, redirect: "manual",
-      headers: { Authorization: auth, Depth: depth, "Content-Type": "application/xml; charset=utf-8", "User-Agent": "MR-schedule/1.0 (CalDAV)" }, body,
+      headers: { Authorization: auth, ...(depth ? { Depth: depth } : {}), "Content-Type": ctype, "User-Agent": "MR-schedule/1.0 (CalDAV)" }, body,
     });
     const loc = r.headers.get("location");
     if (r.status >= 300 && r.status < 400 && loc) { await r.body?.cancel(); url = new URL(loc, url).href; continue; }
@@ -275,6 +276,31 @@ async function icloudCalendars() {
   }
   icloudCache = { at: Date.now(), user: icloudUser(), cals };
   return cals;
+}
+
+// iCloudのカレンダーへ予定を書き込む（同じ uid なら上書き＝日程を変えても1件のまま）
+// deno-lint-ignore no-explicit-any
+async function icloudPut(calName: string, ev: any) {
+  if (!hasIcloud()) throw new HttpError(400, "iCloudのApple IDとApp用パスワードが設定されていません");
+  const cals = await icloudCalendars();
+  const cal = cals.find((c) => c.name === calName);
+  if (!cal) throw new HttpError(400, `iCloudに「${calName}」というカレンダーが見つかりません`);
+  const date = String(ev.date ?? ""); const start = +ev.start; const len = Math.max(5, +ev.len || 15);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(start >= 0)) throw new HttpError(400, "日付と時刻がわかりません");
+  const uid = String(ev.uid ?? crypto.randomUUID()).replace(/[^\w.-]/g, "_");
+  const t = (min: number) => `${date.replace(/-/g, "")}T${pad(Math.floor(min / 60))}${pad(min % 60)}00`;
+  const esc = (v: unknown) => String(v ?? "").replace(/[\\,;]/g, (c) => "\\" + c).replace(/\r?\n/g, "\\n");
+  const fold = (l: string) => { const out: string[] = []; let cur = ""; for (const ch of l) { if (new TextEncoder().encode(cur + ch).length > 73) { out.push(cur); cur = " " + ch; } else cur += ch; } out.push(cur); return out.join("\r\n"); };
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MR schedule//JP", "CALSCALE:GREGORIAN",
+    "BEGIN:VTIMEZONE", "TZID:Asia/Tokyo", "BEGIN:STANDARD", "DTSTART:19700101T000000", "TZOFFSETFROM:+0900", "TZOFFSETTO:+0900", "TZNAME:JST", "END:STANDARD", "END:VTIMEZONE",
+    "BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
+    `DTSTART;TZID=Asia/Tokyo:${t(start)}`, `DTEND;TZID=Asia/Tokyo:${t(start + len)}`,
+    `SUMMARY:${esc(ev.title)}`, ev.location ? `LOCATION:${esc(ev.location)}` : "", ev.description ? `DESCRIPTION:${esc(ev.description)}` : "",
+    "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", `DESCRIPTION:${esc(ev.title)}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].filter(Boolean).map(fold).join("\r\n") + "\r\n";
+  const url = new URL(`${encodeURIComponent(uid)}.ics`, cal.url.endsWith("/") ? cal.url : cal.url + "/").href;
+  await dav(url, "PUT", "", ics, "text/calendar; charset=utf-8");
+  return { ok: true, calendar: cal.name };
 }
 
 const davTime = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -498,7 +524,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
     }
   }
   const pickRepDoctor = (a: Item | undefined, d: string) => {
-    const list: string[] = (a?.extra?.report_doctors ?? []).map((x: string) => String(x).replace(/[\s　]+/g, " ").trim()).filter(Boolean);
+    const list: string[] = (a?.extra?.report_doctors ?? []).map((x: string) => String(x).replace(/[\s　]+/g, " ").trim()).filter((x: string, i: number, arr: string[]) => x && arr.indexOf(x) === i);
     if (!a || !list.length || String(a.doctor ?? "").trim()) return null;
     let best = list[0], bestD = "9999";
     for (const n of list) { const ld = repLast[`${a.id}|${n}`] ?? ""; if (ld < bestD) { best = n; bestD = ld; } }
@@ -939,6 +965,7 @@ Deno.serve(async (req) => {
         }
         return json({ accounts: all, settings: s, calendars: icsUrls().length, google_on: s.calendars?.google !== false, icloud, icloud_error: icloudError });
       }
+      case "icloud_put": return json(await icloudPut(String(b.calendar ?? ""), b.event ?? {}));
       case "save_account": return json({ id: await saveAccount(b.account) });
       case "delete_account": must(await sb.from("mk_accounts").delete().eq("id", b.id)); return json({ ok: true });
       case "save_settings": {

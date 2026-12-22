@@ -346,7 +346,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.22-3";
+const APP_VERSION = "2026.12.22-4";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -852,6 +852,8 @@ const fixOf = (a, m) => a.extra?.appt_fixed?.[m] ?? null;
 function openApptFix(a, m) {
   const f = fixOf(a, m);
   const def = f?.date ?? (todayYmd().slice(0, 7) === m ? todayYmd() : `${m}-01`);
+  const icCals = S.icloudError ? [] : (S.icloud ?? []);
+  const icDef = icCals.includes(S.settings.calendars?.icloud_write) ? S.settings.calendars.icloud_write : icCals[0];
   sheet(`<div class="sheet-h"><h2>アポの日程</h2><button class="btn small" data-close>閉じる</button></div>
     <div class="card"><div style="font-weight:700;margin-bottom:8px">${esc(nameOf(a))}</div>
     <div class="grid">
@@ -859,10 +861,12 @@ function openApptFix(a, m) {
       <label class="f">開始<input class="field" type="time" id="fxS" value="${hhmm(f?.start ?? 780)}"></label>
       <label class="f">長さ（分）<input class="field" type="number" id="fxL" value="${f?.len ?? (a.duration_min || 15)}" min="5" max="180"></label>
     </div>
-    <p class="muted" style="margin:10px 0 0">現実用と提出用の予定に入れます（同じ日に同じ先生がもう入っていれば、時刻を直します）。</p></div>
+    ${icCals.length ? `<label class="f full" style="margin-top:10px"><span style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="fxIc" ${S.settings.calendars?.icloud_write_off ? "" : "checked"}> iPhone（iCloud）のカレンダーにも入れる</span>
+      <select class="field" id="fxIcCal" style="margin-top:6px">${icCals.map((n) => `<option ${n === icDef ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : ""}
+    <p class="muted" style="margin:10px 0 0">現実用と提出用の予定に入れます（同じ日に同じ先生がもう入っていれば、時刻を直します）。${icCals.length ? "iCloudには自動で書き込みます。日程を変えて入れ直すと、iCloudの予定も上書きされます。" : ""}</p></div>
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
       <button class="btn primary" id="fxSave">予定に入れる</button>
-      <button class="btn" id="fxCal">iPhoneのカレンダーにも入れる</button>
+      ${icCals.length ? "" : `<button class="btn" id="fxCal">iPhoneのカレンダーにも入れる（ファイルで）</button>`}
     </div>`);
   const val = () => {
     const date = $("fxD").value; const start = toMin($("fxS").value); const len = +$("fxL").value || 15;
@@ -870,7 +874,7 @@ function openApptFix(a, m) {
     return { date, start, len };
   };
   $("fxSave").onclick = () => { const v = val(); if (v) busy($("fxSave"), "入れています…", () => saveApptFix(a, v)); };
-  $("fxCal").onclick = () => { const v = val(); if (v) addToCalendar(a, v); };
+  if ($("fxCal")) $("fxCal").onclick = () => { const v = val(); if (v) addToCalendar(a, v); };
 }
 async function saveApptFix(a, v) {
   const ws = mondayOf(v.date);
@@ -889,9 +893,29 @@ async function saveApptFix(a, v) {
   const { rules, ...rest } = a;
   await api({ action: "save_account", account: { ...rest, extra } });
   a.extra = extra;
+  // iCloud（iPhoneのカレンダー）へ自動で書き込む。月ごとに同じ uid なので、日程を変えたら上書き
+  let icMsg = "";
+  if ($("fxIc")) {
+    const on = $("fxIc").checked; const cal = $("fxIcCal").value;
+    const cs = S.settings.calendars ?? {};
+    if (cs.icloud_write !== cal || !!cs.icloud_write_off !== !on) {
+      const calendars = { ...cs, icloud_write: cal, icloud_write_off: !on };
+      S.settings.calendars = calendars;
+      api({ action: "save_settings", settings: { calendars } }).catch(() => {});
+    }
+    if (on) {
+      try {
+        await api({ action: "icloud_put", calendar: cal, event: {
+          uid: `mr-appt-${a.id}-${m}`, date: v.date, start: v.start, len: v.len,
+          title: `アポ ${nameOf(a)}`, location: a.address ?? "", description: a.extra?.appt_method ?? "",
+        } });
+        icMsg = `・iCloud「${cal}」にも入れました`;
+      } catch (e) { toast("iCloudに入れられませんでした：" + e.message, 6000); }
+    }
+  }
   if (S.weekStart === ws) await loadWeek();
   renderAppt();
-  toast(`${md(v.date)} ${hhmm(v.start)} を予定に入れました`, 4000);
+  toast(`${md(v.date)} ${hhmm(v.start)} を予定に入れました${icMsg}`, 4000);
   $("fxSave").textContent = "入れました（もう一度押すと上書き）";
 }
 // iPhoneのカレンダー（iCloud）へ：予定ファイル（.ics）を開くと「カレンダーに追加」の画面が出る
