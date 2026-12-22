@@ -237,6 +237,7 @@ SET Count TO 0
 # 予定表は「▲」を押して 0:00 を一番上にしてから「▼」を（時刻－8）回押す。▼1回でずれる量は位置合わせで測った値（ShiftPx）を使う
 # 先生の名前がない病院・薬局などは自動で入れず、最後に一覧で知らせる（手で入れる）
 SET Skipped TO $''''''
+SET CurDown TO -1
 LOOP FOREACH Row IN Plan
     Text.ToNumber Text: Row['開始分'] Number=> StartMin
     SET DoIt TO 1
@@ -286,24 +287,34 @@ LOOP FOREACH Row IN Plan
 '''
     END
     IF DoIt = 1 THEN
-        # 予定表をずらす：一番上（0:00）へ戻してから ▼ を Down 回
+        # 予定表をずらす：前の予定からの差の分だけ ▼ か ▲ を押す（最初の1件だけ一番上へ戻す）
         SET Hour TO StartMin / 60
         Variables.TruncateNumber.GetIntegerPart Number: Hour Result=> Hour
         SET Down TO Hour - 8
         IF Down < 0 THEN
             SET Down TO 0
         END
-        LOOP K FROM 1 TO 30 STEP 1
-            MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: UpArX Y: UpArY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-            WAIT 0.2
+        IF CurDown < 0 THEN
+            LOOP K FROM 1 TO 30 STEP 1
+                MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: UpArX Y: UpArY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+                WAIT 0.05
+            END
+            SET CurDown TO 0
         END
-        IF Down > 0 THEN
-            LOOP K FROM 1 TO Down STEP 1
+        SET Diff TO Down - CurDown
+        IF Diff > 0 THEN
+            LOOP K FROM 1 TO Diff STEP 1
                 MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: DnArX Y: DnArY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
-                WAIT 0.3
+                WAIT 0.15
+            END
+        ELSE IF Diff < 0 THEN
+            LOOP K FROM 1 TO 0 - Diff STEP 1
+                MouseAndKeyboard.SendMouseClick.ClickAt ClickType: MouseAndKeyboard.MouseClickType.LeftClick MillisecondsDelay: 0 X: UpArX Y: UpArY RelativeTo: MouseAndKeyboard.PositionRelativeTo.Screen MovementStyle: MouseAndKeyboard.MovementStyle.Instant
+                WAIT 0.15
             END
         END
-        WAIT 1
+        SET CurDown TO Down
+        WAIT 0.5
         SET DropY TO Y0 + StartMin / 30 * SlotH - Down * ShiftPx
         # 「曜日 × 時刻」へドラッグ（少しずつ動かす）
         Text.ToNumber Text: Row['列'] Number=> Col
