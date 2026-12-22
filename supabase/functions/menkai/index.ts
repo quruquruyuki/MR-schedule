@@ -538,15 +538,19 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
     ? ((must(await sb.from("mk_plans").select("items").eq("week_start", weekStart).eq("kind", "real").maybeSingle()) as Item | null)?.items ?? [])
     : [];
   const from = opts?.from as { date: string; min: number } | undefined;
-  const keep = (it: Item) => from && (it.date < from.date || (it.date === from.date && (it.start < from.min || it.status === "done")));
-  const items: Item[] = kind === "real" ? existing.filter(keep) : [];
+  // only：その1日だけ組む（ほかの日は今のまま残す。その日の「済」も残す）
+  const only = /^\d{4}-\d{2}-\d{2}$/.test(String(opts?.only ?? "")) ? String(opts.only) : "";
+  const keep = (it: Item) => only ? (it.date !== only || (kind === "real" && it.status === "done")) : from && (it.date < from.date || (it.date === from.date && (it.start < from.min || it.status === "done")));
+  const items: Item[] = kind === "real" || only ? existing.filter(keep) : [];
 
   const weekCount: Record<string, number> = {};
-  for (const it of kind === "real" ? items : realPlan) if (it.status !== "skip") weekCount[it.account_id] = (weekCount[it.account_id] ?? 0) + 1;
+  // 提出用を1日だけ組むときは、ほかの日に足した分（現実用にないもの）も数える
+  const extraRep = kind === "report" ? items.filter((it) => it.source !== "real") : [];
+  for (const it of kind === "real" ? items : [...realPlan, ...extraRep]) if (it.status !== "skip") weekCount[it.account_id] = (weekCount[it.account_id] ?? 0) + 1;
   const perWeekMax = (a: Item) => Math.max(1, Math.round(pmOf(a) / 4.3));
   // この週にもう行くことになっているクリニック（施設単位）
   const clinicWeek = new Set<string>();
-  for (const it of kind === "real" ? items : realPlan) { const a = byId.get(it.account_id); if (a && it.status !== "skip" && isClinic(a)) clinicWeek.add(normFac(a.facility)); }
+  for (const it of kind === "real" ? items : [...realPlan, ...extraRep]) { const a = byId.get(it.account_id); if (a && it.status !== "skip" && isClinic(a)) clinicWeek.add(normFac(a.facility)); }
   const blockedClinic = (a: Item) => isClinic(a) && clinicWeek.has(normFac(a.facility));
   // 月0回の先（売上がないところ）は現実用には自動で組まない（提出用には入れる）。手で追加するのはできる
   const zero = (a: Item) => a.per_month != null && a.per_month !== "" && +a.per_month === 0;
@@ -556,6 +560,7 @@ async function generate(weekStart: string, kind: "real" | "report", opts: any) {
     const d = addDays(weekStart, i);
     if (!workDays.includes(wdOf(d)) || W.holidays[d] || daysOff.includes(d)) continue;
     if (from && d < from.date) continue;
+    if (only && d !== only) continue;
     const evs = W.events.filter((e) => e.date === d && !(kind === "report" && skipReport.includes(e.cal)));
     // 終日の予定のうち、休み・研修・出張など「一日いない」ものだけ、その日は組まない（締め切りなどの目印は組む）
     const offDay = evs.filter((e) => e.allDay && !skipReport.includes(e.cal) && OFF_WORDS.test(e.title));
@@ -1068,10 +1073,10 @@ Deno.serve(async (req) => {
       }
       case "generate": {
         const ws = mondayOf(b.date ?? ymdOf(Date.now()));
-        const opts = { days_off: b.days_off ?? [], from: b.from };
+        const opts = { days_off: b.days_off ?? [], from: b.from, only: b.only };
         if (b.kind === "report" || b.kind === "both") {
           if (b.kind === "both") await generate(ws, "real", opts);
-          const r = await generate(ws, "report", { days_off: b.days_off ?? [] });
+          const r = await generate(ws, "report", { days_off: b.days_off ?? [], only: b.only });
           return json({ week_start: ws, ...r });
         }
         return json({ week_start: ws, ...(await generate(ws, "real", opts)) });

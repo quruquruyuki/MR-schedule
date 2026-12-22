@@ -165,7 +165,18 @@
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp .8s linear infinite; }
   @keyframes sp { to { transform: rotate(360deg); } }
-  @media (min-width: 900px) { .days { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .day { margin-bottom: 0; } }
+  @media (min-width: 900px) and (max-width: 1199px) { .days { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .day { margin-bottom: 0; } }
+  /* パソコンの広い画面：月〜金を横に並べる（土日は下の段） */
+  @media (min-width: 1200px) {
+    #pPlan.wrap { max-width: 1680px; }
+    .days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: start; }
+    .day { margin-bottom: 0; }
+    .day.c1 { grid-column: 1; grid-row: 1; } .day.c2 { grid-column: 2; grid-row: 1; } .day.c3 { grid-column: 3; grid-row: 1; }
+    .day.c4 { grid-column: 4; grid-row: 1; } .day.c5 { grid-column: 5; grid-row: 1; } .day.c6 { grid-column: 1; grid-row: 2; } .day.c0 { grid-column: 2; grid-row: 2; }
+    .day .row .t { min-width: 52px; }
+    .day-f { flex-wrap: wrap; }
+  }
+  .badge.clash { background: var(--red-bg); color: var(--red); }
 </style>
 </head>
 <body>
@@ -346,7 +357,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.22-4";
+const APP_VERSION = "2026.12.22-5";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -507,6 +518,7 @@ function renderPlan() {
         S.mode === "report" && it.source === "real" ? `<span class="badge real">現実用</span>` : "",
         it.source === "manual" ? `<span class="badge manual">手で追加</span>` : "",
         it.status === "done" ? `<span class="badge done">済</span>` : "",
+        it.status !== "skip" && evs.some((e) => !e.allDay && e.start < it.end && e.end > it.start) ? `<span class="badge clash">予定と重なり</span>` : "",
       ].join("");
       const acc = S.accounts.find((a) => a.id === it.account_id);
       const sub = ""; // 「その他」は引き継ぎ用の文章なので予定には出さない
@@ -515,17 +527,18 @@ function renderPlan() {
         <div class="b"><div class="n">${esc(nameOf(it))}${badges}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div></div>`;
     }
     const cnt = its.filter((x) => x.status !== "skip").length;
-    html.push(`<div class="day ${d === t ? "today" : ""} ${off ? "off" : ""}">
+    html.push(`<div class="day c${dow} ${d === t ? "today" : ""} ${off ? "off" : ""}">
       <div class="day-h"><span class="d ${dow === 6 ? "sat" : dow === 0 ? "sun" : ""}">${md(d)}（${WD[dow]}）</span>
         ${hol ? `<span class="tag">${esc(hol)}</span>` : ""}${off ? `<span class="tag">組まない日</span>` : ""}
         <span class="sp"></span><span class="cnt">${cnt} 件</span></div>
       <div class="rows">${body || `<div class="empty">${p ? "訪問なし" : "まだ組んでいません"}</div>`}</div>
-      ${isWork ? `<div class="day-f"><button class="btn small" data-add="${d}">＋ 訪問を追加</button>${its.length ? `<button class="btn small" data-clear="${d}">この日の予定を消す</button>` : ""}${S.mode === "real" ? `<button class="btn small" data-off="${d}">${off ? "この日も組む" : "この日は組まない"}</button>` : ""}</div>` : ""}
+      ${isWork ? `<div class="day-f"><button class="btn small" data-add="${d}">＋ 訪問を追加</button>${its.length ? `<button class="btn small" data-clear="${d}">この日の予定を消す</button>` : p && !off ? `<button class="btn small primary" data-gen="${d}">この日の予定を組む</button>` : ""}${S.mode === "real" ? `<button class="btn small" data-off="${d}">${off ? "この日も組む" : "この日は組まない"}</button>` : ""}</div>` : ""}
     </div>`);
   }
   $("days").innerHTML = html.join("") || `<div class="empty">この週は勤務日がありません</div>`;
   for (const el of $("days").querySelectorAll(".row.visit")) el.onclick = () => openVisit(+el.dataset.i);
   for (const el of $("days").querySelectorAll("[data-add]")) el.onclick = () => openAddVisit(el.dataset.add);
+  for (const el of $("days").querySelectorAll("[data-gen]")) el.onclick = () => genDay(el.dataset.gen, el);
   for (const el of $("days").querySelectorAll("[data-clear]")) el.onclick = () => clearPlan(el.dataset.clear);
   for (const el of $("days").querySelectorAll("[data-off]")) el.onclick = () => toggleOff(el.dataset.off);
   if (inWeek && !S._scrolled) { const el = $("days").querySelector(".day.today"); if (el) { el.scrollIntoView({ block: "start", behavior: "instant" }); window.scrollBy(0, -10); S._scrolled = true; } }
@@ -542,6 +555,14 @@ async function generateWeek() {
     await api({ action: "generate", date: S.weekStart, kind: S.mode === "real" ? "both" : "report", days_off: daysOff() });
     await loadWeek();
     toast(S.mode === "real" ? "現実用と提出用を組みました" : "提出用を組み直しました");
+  });
+}
+// その1日だけ組む（ほかの日は今のまま）。現実用で組むと、その日の提出用も組み直す
+async function genDay(d, btn) {
+  await busy(btn, "組んでいます…", async () => {
+    await api({ action: "generate", date: S.weekStart, kind: S.mode === "real" ? "both" : "report", only: d, days_off: daysOff() });
+    await loadWeek();
+    toast(`${md(d)}（${WD[parseYmd(d).getDay()]}）を組みました`);
   });
 }
 async function regenToday() {
