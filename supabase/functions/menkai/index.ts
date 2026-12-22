@@ -1011,7 +1011,13 @@ Deno.serve(async (req) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "日付がわかりません");
         // 施設名は「医療」などの法人の種類と空白を外して比べる
         const key = (x: unknown) => String(x ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").replace(/\s|　/g, "").toLowerCase();
-        const fk = key(b.facility);
+        // 「東部病院　吉田先生」のように先生の名前が付いていたら、施設名と先生に分ける
+        const rawFac = String(b.facility ?? "").trim();
+        const dm = rawFac.match(/^(.+?)[\s　]+([^\s　]{1,8}?)[\s　]*(?:先生|医師|ドクター|Dr\.?)/)
+          ?? rawFac.match(/^(.*(?:病院|クリニック|医院|診療所|センター|ＣＬ|CL|科))([^\s　]{1,8}?)(?:先生|医師|ドクター|Dr\.?)/);
+        const facPart = dm && dm[1].trim().length >= 2 ? dm[1].trim() : rawFac;
+        const docSaid = dm ? dm[2].replace(/[\s　]/g, "") : "";
+        const fk = key(facPart);
         const accs = must(await sb.from("mk_accounts").select("id,facility,dept,doctor,duration_min,active")) as Item[];
         let acc: Item | null = b.account_id ? accs.find((a) => a.id === b.account_id) ?? null : null;
         const ws = mondayOf(date);
@@ -1028,9 +1034,12 @@ Deno.serve(async (req) => {
           // 同じ施設に先生が何人かいるときは、その日の予定に入っている先生を選ぶ
           const groups = new Map<string, Item[]>();
           for (const a of accs) { const k = key(a.facility); if (!k) continue; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(a); }
-          const pickIn = (list: Item[]) => list.find((a) => items.some((x) => x.date === date && x.account_id === a.id)) ?? list.find((a) => a.active !== false) ?? list[0];
+          // 先生の名前が言われていれば、その施設の中でその先生（名字が合う得意先）を選ぶ
+          const surname = (d: unknown) => String(d ?? "").trim().split(/[\s　]+/)[0];
+          const byDoc = (list: Item[]) => docSaid ? list.find((a) => { const sn = surname(a.doctor); return sn.length >= 1 && (docSaid.includes(sn) || sn.includes(docSaid)); }) : undefined;
+          const pickIn = (list: Item[]) => byDoc(list) ?? list.find((a) => items.some((x) => x.date === date && x.account_id === a.id)) ?? list.find((a) => a.active !== false) ?? list[0];
           const aliasId = (S0.facility_alias ?? {})[fk];
-          if (aliasId) acc = accs.find((a) => a.id === aliasId) ?? null;
+          if (aliasId) { const al = accs.find((a) => a.id === aliasId); if (al) acc = pickIn(groups.get(key(al.facility)) ?? [al]); }
           if (!acc && groups.has(fk)) acc = pickIn(groups.get(fk)!);
           let partial: string[] = [];
           if (!acc) {
@@ -1091,7 +1100,9 @@ Deno.serve(async (req) => {
             const doneEnds = busyDay.filter((x) => x.status === "done").map((x) => +x.end);
             st = doneEnds.length ? Math.ceil((Math.max(...doneEnds) + 5) / 5) * 5 : vs;
           }
-          items.push({ date, start: st, end: st + dur, account_id: acc!.id, facility: acc!.facility, dept: acc!.dept, doctor: acc!.doctor, status: "done", source: "nippo" });
+          // 得意先に先生の名前がない（病院としてまとめて登録した）ときは、日報に書いた先生の名前を残す
+          const docName = String(acc!.doctor ?? "").trim() || docSaid;
+          items.push({ date, start: st, end: st + dur, account_id: acc!.id, facility: acc!.facility, dept: acc!.dept, doctor: docName, status: "done", source: "nippo" });
           items.sort((x, y) => (x.date + hhmm(x.start)).localeCompare(y.date + hhmm(y.start)));
           changed = true;
         }
