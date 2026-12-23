@@ -1052,17 +1052,18 @@ Deno.serve(async (req) => {
             const names = keys.map((k) => groups.get(k)![0].facility);
             let best: number[] = []; let sure = false;
             try {
-              const model = await appSetting("match_model", "claude-haiku-5-5");
+              const model = await appSetting("match_model", "claude-sonnet-5-5");
               const res = await claude({
-                model, max_tokens: 200,
-                system: "医療機関名の照合係です。音声入力で書かれた施設名（漢字の変換ミス・ひらがな・カタカナ・略称・法人名の有無のゆれがある）が、一覧のどれに当たるかを、読みと意味の近さで判断します。答えはJSONだけ。",
-                messages: [{ role: "user", content: `書かれた施設名：「${String(b.facility).slice(0, 80)}」\n\n一覧：\n${names.map((n, i) => `${i}: ${n}`).join("\n")}\n\n近い順に最大3つの番号と、1つ目でほぼ間違いないかを {"best":[番号...],"sure":true/false} で答えてください。当てはまるものがなければ {"best":[],"sure":false}。` }],
+                model, max_tokens: 400,
+                system: "医療機関名の照合係です。書かれた施設名は音声入力なので、同じ読みの別の漢字に変換されていることがよくあります（例：やはら→矢原・谷原・八原、たにぐち→谷口・田口）。書かれた漢字をいろいろな読み方（音読み・訓読み・人名の読み）でひらがなにしてみて、一覧の施設名の読みと比べてください。ひらがな・カタカナ・略称（地名や「医療」「財団」の有無）・「クリニック」「医院」「診療所」の言い換えのゆれも同じとみなします。読みの近いものを必ず候補に挙げ、ほとんど同じ読みのものが1つだけなら sure を true にします。答えはJSONだけ。",
+                messages: [{ role: "user", content: `書かれた施設名：「${String(b.facility).slice(0, 80)}」\n\n一覧：\n${names.map((n, i) => `${i}: ${n}`).join("\n")}\n\n読みの近い順に最大3つの番号と、1つ目でほぼ間違いないかを {"best":[番号...],"sure":true/false} で答えてください。読みが少しでも近いものがあれば必ず入れてください。まったく見当がつかないときだけ {"best":[],"sure":false}。` }],
               });
               // deno-lint-ignore no-explicit-any
               const txt = (res.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
               const j = JSON.parse((txt.match(/\{[\s\S]*\}/) ?? ["{}"])[0]);
               best = (Array.isArray(j.best) ? j.best : []).map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n < keys.length).slice(0, 3);
               sure = !!j.sure;
+              console.log(JSON.stringify({ match_ai: { said: String(b.facility).slice(0, 40), best: best.map((i) => names[i]), sure } }));
             } catch (e) { console.log(JSON.stringify({ match_ai_error: String(e) })); }
             if (best.length && sure) acc = pickIn(groups.get(keys[best[0]])!);
             else {
