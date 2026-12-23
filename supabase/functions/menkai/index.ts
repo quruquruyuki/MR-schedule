@@ -1024,6 +1024,20 @@ Deno.serve(async (req) => {
         const plan = (must(await sb.from("mk_plans").select("items,meta").eq("week_start", ws).eq("kind", "real").maybeSingle()) as Item | null) ?? { items: [], meta: {} };
         const items: Item[] = plan.items ?? [];
         const S0 = await settings();
+        // 「違う」で選び直したとき：さっき済にした分を取り消す（日報から足した分は消し、予定にあった分は予定に戻す）
+        if (b.undo) {
+          const ui = items.findIndex((x) => x.date === date && x.account_id === b.undo && x.status === "done");
+          if (ui >= 0) { if (items[ui].source === "nippo") items.splice(ui, 1); else items[ui].status = "plan"; }
+        }
+        // 「どれでもない」：取り消しだけして終わる（覚えた言い方も忘れる）
+        if (b.cancel) {
+          const al = { ...(S0.facility_alias ?? {}) };
+          if (fk && al[fk]) { delete al[fk]; must(await sb.from("mk_settings").upsert({ key: "facility_alias", value: al, updated_at: new Date().toISOString() })); }
+          must(await sb.from("mk_plans").upsert({ week_start: ws, kind: "real", items, meta: plan.meta ?? {}, updated_at: new Date().toISOString() }));
+          return json({ ok: true, cancelled: true });
+        }
+        let how = acc ? "pick" : "";
+        let others: Item[] = [];
         // 選んでもらった施設は「話した名前 → 得意先」として覚える（次からはすぐ決まる）
         if (acc && b.remember && fk) {
           const al = { ...(S0.facility_alias ?? {}), [fk]: acc.id };
@@ -1039,12 +1053,12 @@ Deno.serve(async (req) => {
           const byDoc = (list: Item[]) => docSaid ? list.find((a) => { const sn = surname(a.doctor); return sn.length >= 1 && (docSaid.includes(sn) || sn.includes(docSaid)); }) : undefined;
           const pickIn = (list: Item[]) => byDoc(list) ?? list.find((a) => items.some((x) => x.date === date && x.account_id === a.id)) ?? list.find((a) => a.active !== false) ?? list[0];
           const aliasId = (S0.facility_alias ?? {})[fk];
-          if (aliasId) { const al = accs.find((a) => a.id === aliasId); if (al) acc = pickIn(groups.get(key(al.facility)) ?? [al]); }
-          if (!acc && groups.has(fk)) acc = pickIn(groups.get(fk)!);
+          if (aliasId) { const al = accs.find((a) => a.id === aliasId); if (al) { acc = pickIn(groups.get(key(al.facility)) ?? [al]); how = "alias"; } }
+          if (!acc && groups.has(fk)) { acc = pickIn(groups.get(fk)!); how = "exact"; }
           let partial: string[] = [];
           if (!acc) {
             partial = [...groups.keys()].filter((k) => k.length >= 3 && fk.length >= 3 && (k.includes(fk) || fk.includes(k)));
-            if (partial.length === 1) acc = pickIn(groups.get(partial[0])!);
+            if (partial.length === 1) { acc = pickIn(groups.get(partial[0])!); how = "partial"; }
           }
           if (!acc) {
             // 音声入力で漢字がゆれる（矢原・谷原 → やはら）ので、読みが近い施設をAIに選ばせる
@@ -1065,8 +1079,14 @@ Deno.serve(async (req) => {
               sure = !!j.sure;
               console.log(JSON.stringify({ match_ai: { said: String(b.facility).slice(0, 40), best: best.map((i) => names[i]), sure } }));
             } catch (e) { console.log(JSON.stringify({ match_ai_error: String(e) })); }
-            if (best.length && sure) acc = pickIn(groups.get(keys[best[0]])!);
-            else {
+            if (best.length && sure) {
+              acc = pickIn(groups.get(keys[best[0]])!); how = "ai";
+              // 確かなときは言い方を覚える（次からはAIを使わずに決まる。違えば「違う」で選び直すと覚え直す）
+              const al = { ...(S0.facility_alias ?? {}), [fk]: acc.id };
+              must(await sb.from("mk_settings").upsert({ key: "facility_alias", value: al, updated_at: new Date().toISOString() }));
+              others = [...new Set([...best.slice(1).map((i) => keys[i]), ...partial])].filter((k) => k !== key(acc!.facility)).slice(0, 3)
+                .map((k) => pickIn(groups.get(k)!));
+            } else {
               const ks = [...new Set([...best.map((i) => keys[i]), ...partial])].slice(0, 4);
               if (!ks.length) return json({ ok: false, reason: "施設が見つかりません" });
               const candidates = ks.map((k) => { const a = pickIn(groups.get(k)!); return { account_id: a.id, facility: a.facility, doctor: a.doctor ?? "" }; });
@@ -1108,7 +1128,10 @@ Deno.serve(async (req) => {
           changed = true;
         }
         if (changed) must(await sb.from("mk_plans").upsert({ week_start: ws, kind: "real", items, meta: plan.meta ?? {}, updated_at: new Date().toISOString() }));
-        return json({ ok: true, changed, added: !it, facility: (it ?? acc)!.facility });
+        if (!changed && b.undo) must(await sb.from("mk_plans").upsert({ week_start: ws, kind: "real", items, meta: plan.meta ?? {}, updated_at: new Date().toISOString() }));
+        const hit = (it ?? acc)!;
+        return json({ ok: true, changed, added: !it, facility: hit.facility, account_id: hit.account_id ?? hit.id, how,
+          candidates: others.map((a) => ({ account_id: a.id, facility: a.facility, doctor: a.doctor ?? "" })) });
       }
       case "parse": {
         const existing = (must(await sb.from("mk_accounts").select("facility,dept,doctor")) as Item[]).map((a) => [a.facility, a.dept, a.doctor].filter(Boolean).join(" "));
