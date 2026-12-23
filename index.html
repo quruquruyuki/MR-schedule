@@ -177,6 +177,9 @@
     .day-f { flex-wrap: wrap; }
   }
   .badge.clash { background: var(--red-bg); color: var(--red); }
+#todayBtn { margin-right: 6px; }
+.day.flash { animation: dayflash 1.2s ease-out; }
+@keyframes dayflash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent, #2f6fde); } 100% { box-shadow: 0 0 0 0 transparent; } }
 </style>
 </head>
 <body>
@@ -197,7 +200,7 @@
   <section id="pPlan" class="wrap">
     <div class="top">
       <div class="brand"><img src="icon-180.png" alt="">MR schedule</div>
-      <div class="right"><button class="btn small" id="reloadBtn" title="読み直す">↻</button></div>
+      <div class="right"><button class="btn small" id="todayBtn" title="今日の予定へ">今日</button><button class="btn small" id="reloadBtn" title="読み直す">↻</button></div>
     </div>
     <div class="weekbar">
       <button class="navbtn" id="prevW" aria-label="前の週">‹</button>
@@ -357,7 +360,7 @@
 const SUPABASE_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ"; // 公開用キー（ブラウザに置いてOK）
 const FN = "menkai";
-const APP_VERSION = "2026.12.22-5";
+const APP_VERSION = "2026.12.23-1";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const PARSE_CHUNK = 20;
 
@@ -439,6 +442,17 @@ async function loadWeek() {
 $("prevW").onclick = async () => { S.weekStart = addDays(S.weekStart, -7); await loadWeekSafe(); };
 $("nextW").onclick = async () => { S.weekStart = addDays(S.weekStart, 7); await loadWeekSafe(); };
 $("reloadBtn").onclick = () => busy($("reloadBtn"), "", async () => { await loadBase(); await loadWeek(); });
+// 今日の予定へ移動（今日の週を出して、今日の欄までスクロール）
+$("todayBtn").onclick = async () => {
+  showPage("pPlan");
+  const t = todayYmd();
+  if (S.weekStart !== mondayOf(t) || !S.week) { S.weekStart = mondayOf(t); await loadWeekSafe(); }
+  const el = document.querySelector(`.day[data-day="${t}"]`);
+  if (!el) { toast("今日の予定が見つかりません"); return; }
+  const top = el.getBoundingClientRect().top + scrollY - 12;
+  scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+};
 async function loadWeekSafe() {
   renderWeekLabel();
   $("days").innerHTML = `<div class="empty"><span class="spin"></span> 読み込み中…</div>`;
@@ -527,7 +541,7 @@ function renderPlan() {
         <div class="b"><div class="n">${esc(nameOf(it))}${badges}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div></div>`;
     }
     const cnt = its.filter((x) => x.status !== "skip").length;
-    html.push(`<div class="day c${dow} ${d === t ? "today" : ""} ${off ? "off" : ""}">
+    html.push(`<div data-day="${d}" class="day c${dow} ${d === t ? "today" : ""} ${off ? "off" : ""}">
       <div class="day-h"><span class="d ${dow === 6 ? "sat" : dow === 0 ? "sun" : ""}">${md(d)}（${WD[dow]}）</span>
         ${hol ? `<span class="tag">${esc(hol)}</span>` : ""}${off ? `<span class="tag">組まない日</span>` : ""}
         <span class="sp"></span><span class="cnt">${cnt} 件</span></div>
