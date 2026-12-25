@@ -6,12 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="MR schedule">
+<meta name="apple-mobile-web-app-title" content="MRoute">
 <meta name="theme-color" content="#F4F6F8">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
-<title>MR schedule</title>
+<title>MRoute</title>
 <style>
   :root {
     --bg: #F4F6F8; --card: #FFFFFF; --ink: #15202B; --ink2: #33404D; --sub: #6B7785; --faint: #A3ADB8;
@@ -186,7 +186,7 @@
 
 <section id="login" class="hidden">
   <form class="login-box" id="loginForm">
-    <h1>MR schedule</h1>
+    <h1>MRoute</h1>
     <p>面会ルールとカレンダーから、訪問予定を組みます。</p>
     <input class="field" id="email" type="email" autocomplete="username" placeholder="メールアドレス" required style="margin-bottom:8px">
     <input class="field" id="password" type="password" autocomplete="current-password" placeholder="パスワード" required style="margin-bottom:10px">
@@ -417,7 +417,7 @@ async function start() {
   $("ver").textContent = "MR schedule " + APP_VERSION;
   const t = todayYmd(); const wd = parseYmd(t).getDay();
   S.weekStart = mondayOf(wd === 0 || wd === 6 ? addDays(t, 2) : t); // 週末は次の週を出す
-  // 日報アプリ（Notion Quick）から ?date=YYYY-MM-DD で開いたときは、その日の週の現実用を出す
+  // 日報アプリ（Jotion）から ?date=YYYY-MM-DD で開いたときは、その日の週の現実用を出す
   try {
     const q = new URLSearchParams(location.search).get("date") || "";
     if (/^\d{4}-\d{2}-\d{2}$/.test(q)) {
@@ -633,7 +633,7 @@ function openVisit(i) {
       <button data-a="time">時間を変える</button>
       ${acc ? `<button data-a="acc">得意先の情報を見る</button>` : ""}
       ${acc ? `<button data-a="map">Googleマップで開く</button>` : ""}
-      ${acc && S.mode === "real" ? `<button data-a="nippo">日報を書く（Notion Quick）</button>` : ""}
+      ${acc && S.mode === "real" ? `<button data-a="nippo">日報を書く（Jotion）</button>` : ""}
       <button data-a="del" class="danger">この訪問を消す</button>
     </div>
     <div id="timeBox" class="card hidden"><div class="grid"><label class="f">開始<input class="field" type="time" id="vS" value="${hhmm(it.start)}"></label><label class="f">終了<input class="field" type="time" id="vE" value="${hhmm(it.end)}"></label></div>
@@ -646,10 +646,10 @@ function openVisit(i) {
     if (a === "time") { $("timeBox").classList.remove("hidden"); }
     if (a === "acc") { closeSheet(); openAccount(acc); }
     if (a === "map") window.open(gmapUrl(acc), "_blank");
-    // 施設名を入れた状態でNotion Quickを開く。日報を保存すると、この訪問が「済」になる
+    // 施設名を入れた状態でJotionを開く。日報を保存すると、この訪問が「済」になる
     if (a === "nippo") {
       const name = String(acc.facility ?? "").replace(/[\s　]+(医療|財団|社団|社福)[^\s　]*$/, "").trim();
-      window.open(`https://quruquruyuki.github.io/quick-note/?facility=${encodeURIComponent(name)}&date=${it.date}&acc=${acc.id}`, "_blank");
+      window.open(`https://quruquruyuki.github.io/Jotion/?facility=${encodeURIComponent(name)}&date=${it.date}&acc=${acc.id}`, "_blank");
     }
   };
   $("vSave").onclick = () => {

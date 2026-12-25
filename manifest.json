@@ -1,6 +1,6 @@
 {
-  "name": "MR schedule",
-  "short_name": "MR schedule",
+  "name": "MRoute",
+  "short_name": "MRoute",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
