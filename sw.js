@@ -1,5 +1,5 @@
 // オフラインでも開けるように、アプリ本体をキャッシュする（データ通信は対象外）
-const CACHE = 'mr-schedule-v41';
+const CACHE = 'mr-schedule-v42';
 const SHELL = [
   './', './index.html', './manifest.json', './icon-180.png', './icon-512.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js',
