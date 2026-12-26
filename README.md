@@ -26,3 +26,6 @@
 - 表：mk_accounts（得意先）/ mk_rules（面会ルール）/ mk_settings（設定）/ mk_plans（週ごとの予定表）/ mk_reminders（リマインダー）。関数からだけ読み書きする
 - リマインダー：iPhoneのショートカット「リマインダー送信」が毎朝7時に `POST /functions/v1/menkai?action=reminders` へ送る（1行1件「タイトル||期限(ISO 8601)||リスト」、ヘッダ x-menkai-token）
 - ログイン：Supabase のメール＋パスワード（ALLOWED_EMAIL のアカウントだけ使える）
+
+## 動き
+全アプリ共通の動き（https://quruquruyuki.github.io/motion/）を読み込んでいます。ボタンの押し心地、読み込み中の文字、一覧の出方などが自動でつきます。止めたいときは `<html data-motion="off">`。
